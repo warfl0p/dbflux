@@ -95,7 +95,7 @@ fn theme_init_and_apply_theme_keep_centralized_fonts_without_changing_base_token
         let theme = Theme::global_mut(cx);
 
         assert_centralized_fonts(theme);
-        assert_eq!(theme.border, rgb_to_hsla(0x2B2C2E));
+        assert_eq!(theme.border, rgb_to_hsla(0x2A2B2C));
         assert_eq!(theme.popover, rgb_to_hsla(0x191A1B));
     });
 
@@ -175,7 +175,7 @@ fn dark_theme_maps_palette_roles_and_editor_chrome(cx: &mut TestAppContext) {
         assert_eq!(theme.selection, rgb_to_hsla_alpha(0x7AA2F7, 0.25));
         assert_eq!(theme.popover, rgb_to_hsla(0x191A1B));
         assert_eq!(theme.secondary, rgb_to_hsla(0x232425));
-        assert_eq!(theme.secondary_hover, rgb_to_hsla(0x2B2C2E));
+        assert_eq!(theme.secondary_hover, rgb_to_hsla(0x2A2B2C));
         assert_eq!(theme.secondary_active, rgb_to_hsla(0x3C3D40));
         assert_eq!(theme.input, rgb_to_hsla(0x3C3D40));
         assert_eq!(theme.danger, rgb_to_hsla(0xFF6B5E));
@@ -183,8 +183,8 @@ fn dark_theme_maps_palette_roles_and_editor_chrome(cx: &mut TestAppContext) {
         assert_eq!(theme.table_row_border, rgb_to_hsla(0x1F2021));
         assert_eq!(theme.list_active, gpui::hsla(0.0, 0.0, 1.0, 0.08));
         assert_eq!(theme.table_active, rgb_to_hsla_alpha(0x7AA2F7, 0.07));
-        assert_eq!(theme.title_bar_border, rgb_to_hsla(0x2B2C2E));
-        assert_eq!(theme.window_border, rgb_to_hsla(0x2B2C2E));
+        assert_eq!(theme.title_bar_border, rgb_to_hsla(0x2A2B2C));
+        assert_eq!(theme.window_border, rgb_to_hsla(0x2A2B2C));
         assert_eq!(
             theme.highlight_theme.style.editor_background,
             Some(rgb_to_hsla(0x121314))
@@ -209,7 +209,7 @@ fn ghost_border_resolves_to_the_palette_line_in_both_variants(cx: &mut TestAppCo
     cx.update(theme::init);
 
     for (setting, line) in [
-        (ThemeSetting::Dark, 0x2B2C2E),
+        (ThemeSetting::Dark, 0x2A2B2C),
         (ThemeSetting::Light, 0xE3DEE6),
     ] {
         cx.update(|cx| {

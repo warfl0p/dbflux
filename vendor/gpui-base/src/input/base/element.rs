@@ -489,6 +489,9 @@ fn paint_statement_bar(
     window: &mut Window,
 ) {
     let style = gutter.style;
+    if style.bar_width <= px(0.) {
+        return;
+    }
     let inset = (line_height * 0.2).min(px(4.));
     let (top_inset, bottom_inset) = gutter.active_rows.as_ref().map_or((inset, inset), |rows| {
         (

@@ -624,10 +624,10 @@ impl ChromeColors {
     }
 
     /// Edge of the document card, the line between the sidebar and the
-    /// editor: `#2A2B2C` on dark, the island edge on light.
+    /// editor: the palette line (`#2A2B2C`) on dark, the island edge on light.
     pub fn card_edge(theme: &gpui_component::Theme) -> Hsla {
         if theme.mode.is_dark() {
-            Hsla::from(rgb(0x2A2B2C))
+            theme.border
         } else {
             Self::island_edge(theme)
         }
@@ -1481,13 +1481,12 @@ impl EditorMetrics {
     pub const FILE_GAP: Pixels = px(8.0);
     pub const FILE_STATE_GAP: Pixels = px(5.0);
     /// Statement gutter: no run markers (the editor action strip runs the
-    /// statement), a 10 px gap between the line numbers and a 2 px statement
-    /// bar, 8 px between the bar and the text. Line numbers outside the
-    /// marked rows at 55 % of the muted text, the bar at 40 % while the
-    /// editor does not have focus.
-    pub const GUTTER_BAR_GAP: Pixels = px(10.0);
-    pub const GUTTER_BAR_WIDTH: Pixels = px(2.0);
-    pub const GUTTER_BAR_TRAILING_GAP: Pixels = px(8.0);
+    /// statement) and no statement bar, 10 px between the line numbers and
+    /// the text. Line numbers outside the marked rows at 55 % of the muted
+    /// text.
+    pub const GUTTER_BAR_GAP: Pixels = px(0.0);
+    pub const GUTTER_BAR_WIDTH: Pixels = px(0.0);
+    pub const GUTTER_BAR_TRAILING_GAP: Pixels = px(10.0);
     pub const GUTTER_LINE_NUMBER_ALPHA: f32 = 0.55;
     pub const GUTTER_UNFOCUSED_BAR_ALPHA: f32 = 0.4;
     /// Result sub-toolbar: 11.5 px mono statement caption, 240 px search field

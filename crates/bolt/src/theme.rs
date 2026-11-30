@@ -446,7 +446,7 @@ impl Palette {
             background: rgb_to_hsla(0x121314),
             panel: rgb_to_hsla(BACKGROUND_DARK),
             raised: rgb_to_hsla(0x232425),
-            line: rgb_to_hsla(0x2B2C2E),
+            line: rgb_to_hsla(0x2A2B2C),
             line_strong: rgb_to_hsla(0x3C3D40),
             row_divider: rgb_to_hsla(0x1F2021),
 
