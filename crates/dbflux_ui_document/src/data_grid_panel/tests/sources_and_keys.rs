@@ -93,7 +93,7 @@ fn table_source_accessors_match_expected_values() {
 
     assert!(source.is_table());
     assert!(!source.is_collection());
-    assert!(source.is_paginated());
+    assert!(!source.is_paginated());
     assert_eq!(source.database(), Some("app"));
     assert_eq!(source.table_ref(), Some(&table));
     assert_eq!(source.collection_ref(), None);

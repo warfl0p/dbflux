@@ -132,12 +132,10 @@ impl DataSource {
         matches!(self, DataSource::Collection { .. })
     }
 
-    /// Returns true if this source supports server-side pagination.
+    /// Returns true if this source pages with the footer pager. A table
+    /// loads its next rows as the grid scrolls instead.
     pub fn is_paginated(&self) -> bool {
-        matches!(
-            self,
-            DataSource::Table { .. } | DataSource::Collection { .. }
-        )
+        matches!(self, DataSource::Collection { .. })
     }
 
     pub fn table_ref(&self) -> Option<&TableRef> {

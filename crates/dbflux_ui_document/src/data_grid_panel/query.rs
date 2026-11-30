@@ -1,5 +1,8 @@
 use super::filter_bar::{FilterMode, RelationalFilterState, classify_filter_input};
-use super::{DataGridPanel, DataSource, GridState, PendingToast, PendingTotalCount, TableReload};
+use super::{
+    DataGridPanel, DataSource, GridState, LimitedRowActions, LimitedRowTotal, LimitedRows,
+    PendingToast, PendingTotalCount, TableReload,
+};
 use crate::result_view::ResultViewMode;
 use dbflux_components::components::data_table::SortState as TableSortState;
 use dbflux_core::{
@@ -267,6 +270,22 @@ impl DataGridPanel {
             Some(filter_value.to_string())
         };
 
+        // A count belongs to the filter it was taken with, so a new filter
+        // counts again.
+        let applied_filter = match &self.last_replayable_read {
+            Some(dbflux_transfer::ReplayableRead::Table(applied)) => applied.filter.clone(),
+            _ => None,
+        };
+        let total_rows = if filter == applied_filter {
+            total_rows
+        } else {
+            if let DataSource::Table { total_rows, .. } = &mut self.source {
+                *total_rows = None;
+            }
+            self.limited_rows.total = LimitedRowTotal::Unknown;
+            None
+        };
+
         let limit_value = self.filter_bar.limit_input.read(cx).value();
         let limit_str = limit_value.trim();
         let previous_limit = pagination.limit();
@@ -297,6 +316,18 @@ impl DataGridPanel {
         // Taken here so a request that never lands (cancelled or failed) does
         // not leave the next reload with this one's intent.
         let reload = std::mem::take(&mut self.grid_table.reload);
+
+        // A table has no pages: it reads from its first row and grows as the
+        // grid scrolls. A reload that keeps the rows (refresh, sort) reads as
+        // many as are loaded, so the user keeps their place.
+        let pagination = pagination.reset_offset();
+        let request_pagination = if reload == TableReload::Preserve {
+            let loaded = u32::try_from(self.result.rows.len()).unwrap_or(u32::MAX);
+            pagination.with_limit(pagination.limit().max(loaded))
+        } else {
+            pagination.clone()
+        };
+        let request_limit = request_pagination.limit() as usize;
 
         // --- Relational filter gate (FR-GATE-1 to FR-GATE-3) ---
         //
@@ -349,7 +380,7 @@ impl DataGridPanel {
 
         let mut request = TableBrowseRequest::new(table.clone())
             .with_database(database.clone())
-            .with_pagination(pagination.clone())
+            .with_pagination(request_pagination)
             .with_order_by(order_by.clone())
             .with_columns(self.table_projection_columns());
 
@@ -471,12 +502,13 @@ impl DataGridPanel {
                 }
 
                 match result {
-                    Ok(query_result) => {
+                    Ok(mut query_result) => {
                         info!(
                             "Query returned {} rows in {:?}",
                             query_result.row_count(),
                             query_result.execution_time
                         );
+                        query_result.set_rows_truncated(query_result.rows.len() >= request_limit);
 
                         entity.update(cx, |panel, cx| {
                             panel.runner.complete_primary(task_id, cx);
@@ -697,6 +729,9 @@ impl DataGridPanel {
                                 }
                             });
                             panel.result = query_result;
+                            // A builder result is not a table read, so it has
+                            // no next rows to fetch.
+                            panel.limited_rows = LimitedRows::default();
                             // Both orders describe the rows just replaced, not the
                             // new ones; keeping them would leave the grid indexing
                             // row positions that are gone.
@@ -1070,14 +1105,39 @@ impl DataGridPanel {
             _ => (None, None),
         };
 
+        let total_rows = total_rows.or(existing_total);
         self.source = DataSource::Table {
             profile_id,
             database: existing_database,
             table,
             pagination,
             order_by,
-            total_rows: total_rows.or(existing_total),
+            total_rows,
         };
+
+        // A table reads its rows like a query result the row limit cut short:
+        // the footer offers counting and loading all, and scrolling to the
+        // last row fetches the next ones.
+        let mut result = result;
+        if total_rows.is_some_and(|total| result.rows.len() as u64 >= total) {
+            result.set_rows_truncated(false);
+        }
+        self.limited_rows = LimitedRows {
+            actions: LimitedRowActions {
+                count: true,
+                load_all: true,
+                next_rows: true,
+            },
+            total: match total_rows {
+                Some(total) => LimitedRowTotal::Known(total),
+                None if self.limited_rows.total == LimitedRowTotal::Counting => {
+                    LimitedRowTotal::Counting
+                }
+                None => LimitedRowTotal::Unknown,
+            },
+            loading_next: false,
+        };
+        self.result_generation += 1;
 
         // A table keeps the JSON view across pages and refreshes; the chart
         // follows the same rules as a query result.
@@ -1101,6 +1161,113 @@ impl DataGridPanel {
         self.resolve_fk_display_values(cx);
         self.refresh.state = GridState::Ready;
         cx.notify();
+    }
+
+    /// Reads the table rows past the loaded ones and appends them: `limit`
+    /// more rows, or every remaining row when `None`. Answers the end of the
+    /// grid coming into view and the footer's load-all action.
+    pub(super) fn fetch_next_table_rows(&mut self, limit: Option<u32>, cx: &mut Context<Self>) {
+        let DataSource::Table {
+            profile_id,
+            database,
+            table,
+            pagination,
+            order_by,
+            total_rows,
+        } = &self.source
+        else {
+            return;
+        };
+        let Some(dbflux_transfer::ReplayableRead::Table(applied)) = &self.last_replayable_read
+        else {
+            return;
+        };
+        if self.limited_rows.loading_next {
+            return;
+        }
+
+        let loaded = self.result.rows.len() as u64;
+        // ponytail: OFFSET paging re-scans the skipped rows; keyset paging on
+        // the primary key if deep scrolling of huge tables gets slow.
+        let limit = limit.unwrap_or_else(|| {
+            total_rows
+                .and_then(|total| u32::try_from(total.saturating_sub(loaded)).ok())
+                .filter(|remaining| *remaining > 0)
+                .unwrap_or(u32::MAX)
+        });
+        let mut request = applied.clone();
+        request.pagination = Pagination::Offset {
+            limit,
+            offset: loaded,
+        };
+
+        let connection = self
+            .app_state
+            .read(cx)
+            .connections()
+            .get(profile_id)
+            .and_then(|connected| {
+                connected
+                    .resolve_connection_for_execution(database.as_deref())
+                    .ok()
+            });
+        let Some(connection) = connection else {
+            self.next_rows_failed(cx);
+            return;
+        };
+
+        let profile_id = *profile_id;
+        let table = table.clone();
+        let pagination = pagination.clone();
+        let order_by = order_by.clone();
+        let total_rows = *total_rows;
+        let generation = self.result_generation;
+        self.limited_rows.loading_next = true;
+        cx.notify();
+
+        let task = cx
+            .background_executor()
+            .spawn(async move { connection.browse_table(&request) });
+        let entity = cx.entity().downgrade();
+
+        cx.spawn(async move |_this, cx| {
+            let result = task.await;
+
+            cx.update(|cx| {
+                let updated = entity.update(cx, |panel, cx| {
+                    if panel.result_generation != generation {
+                        return;
+                    }
+                    match result {
+                        Ok(next) => {
+                            let mut combined = panel.result.clone();
+                            combined.set_rows_truncated(next.rows.len() >= limit as usize);
+                            combined.rows.extend(next.rows);
+                            panel.grid_table.reload = TableReload::Preserve;
+                            panel.grid_table.keep_edits_on_reload = true;
+                            panel.apply_table_result(
+                                profile_id, table, pagination, order_by, total_rows, combined, cx,
+                            );
+                        }
+                        Err(error) => {
+                            panel.next_rows_failed(cx);
+                            dbflux_ui_base::user_error::report_error(
+                                dbflux_ui_base::user_error::UserFacingError::new(
+                                    dbflux_ui_base::user_error::ErrorKind::Driver,
+                                    dbflux_i18n::t!("document.code.execution.next_rows_failed"),
+                                )
+                                .with_cause(error.to_string()),
+                                cx,
+                            );
+                        }
+                    }
+                });
+                if let Err(error) = updated {
+                    log::debug!("table grid closed before its next rows arrived: {error}");
+                }
+            });
+        })
+        .detach();
     }
 
     pub(super) fn fetch_total_count(
@@ -1138,14 +1305,23 @@ impl DataGridPanel {
         cx.spawn(async move |_this, cx| {
             let result = task.await;
 
-            cx.update(|cx| {
-                if let Ok(total) = result {
+            cx.update(|cx| match result {
+                Ok(total) => {
                     entity.update(cx, |panel, cx| {
                         panel.pending.total_count = Some(PendingTotalCount {
                             source_qualified: qualified,
                             total,
                         });
                         cx.notify();
+                    });
+                }
+                Err(error) => {
+                    log::warn!("Counting the rows of {qualified} failed: {error}");
+                    entity.update(cx, |panel, cx| {
+                        if panel.limited_rows.total == LimitedRowTotal::Counting {
+                            panel.limited_rows.total = LimitedRowTotal::Unknown;
+                            cx.notify();
+                        }
                     });
                 }
             });
@@ -1164,6 +1340,10 @@ impl DataGridPanel {
                 table, total_rows, ..
             } if table.qualified_name() == source_qualified => {
                 *total_rows = Some(total);
+                self.limited_rows.total = LimitedRowTotal::Known(total);
+                if self.result.rows.len() as u64 >= total {
+                    self.result.set_rows_truncated(false);
+                }
                 cx.notify();
             }
             DataSource::Collection {

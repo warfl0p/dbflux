@@ -1955,7 +1955,6 @@ document:
         document: Árvore
       editing:
         aggregated: Resultados agregados não podem ser editados
-        no_primary_key: Esta tabela não tem chave primária - a edição está desabilitada
         not_single_table: "Edição desabilitada: o resultado não está vinculado a uma única tabela."
       loading: Carregando…
       empty: Sem dados

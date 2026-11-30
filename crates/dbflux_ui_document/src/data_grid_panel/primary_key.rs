@@ -139,8 +139,9 @@ impl DataGridPanel {
         .detach();
     }
 
-    /// Whether the "no primary key" banner has to wait: the key is still being
+    /// Whether the primary key is still being resolved: the key is still being
     /// fetched, or the table is being read again now that it is known.
+    #[cfg(test)]
     pub(crate) fn primary_key_still_resolving(&self) -> bool {
         self.pk_details_pending || self.pk_requery_pending
     }

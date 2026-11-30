@@ -74,7 +74,6 @@ struct RenderState {
     can_undo: bool,
     can_redo: bool,
     show_grouped_warning: bool,
-    show_pk_warning: bool,
     show_builder_readonly_hint: bool,
     show_edit_toolbar: bool,
     result_view_mode: ResultViewMode,
@@ -199,15 +198,36 @@ impl DataGridPanel {
     }
 
     pub(super) fn request_count_rows(&mut self, cx: &mut Context<Self>) {
-        if self.offers_count_rows() {
-            self.limited_rows.total = LimitedRowTotal::Counting;
-            cx.emit(DataGridEvent::CountRowsRequested);
-            cx.notify();
+        if !self.offers_count_rows() {
+            return;
+        }
+        self.limited_rows.total = LimitedRowTotal::Counting;
+        cx.notify();
+
+        match &self.source {
+            DataSource::Table {
+                profile_id,
+                database,
+                table,
+                ..
+            } => {
+                let filter = match &self.last_replayable_read {
+                    Some(dbflux_transfer::ReplayableRead::Table(applied)) => applied.filter.clone(),
+                    _ => None,
+                };
+                self.fetch_total_count(*profile_id, database.clone(), table.clone(), filter, cx);
+            }
+            _ => cx.emit(DataGridEvent::CountRowsRequested),
         }
     }
 
     pub(super) fn request_load_all_rows(&mut self, cx: &mut Context<Self>) {
-        if self.offers_load_all_rows() {
+        if !self.offers_load_all_rows() {
+            return;
+        }
+        if self.source.is_table() {
+            self.fetch_next_table_rows(None, cx);
+        } else {
             cx.emit(DataGridEvent::LoadAllRowsRequested);
         }
     }
@@ -575,13 +595,6 @@ impl DataGridPanel {
         let is_grouped_result = self.is_grouped_result();
 
         let show_grouped_warning = is_table_view && shows_table_content && is_grouped_result;
-        let show_pk_warning = is_table_view
-            && shows_table_content
-            && !is_editable
-            && !is_grouped_result
-            && !self.primary_key_still_resolving()
-            && self.builder.current_visual_spec.is_none()
-            && self.nearest_neighbors.is_none();
         let show_builder_readonly_hint = is_table_view
             && shows_table_content
             && !is_editable
@@ -624,7 +637,6 @@ impl DataGridPanel {
             can_undo,
             can_redo,
             show_grouped_warning,
-            show_pk_warning,
             show_builder_readonly_hint,
             show_edit_toolbar,
             result_view_mode,
@@ -650,8 +662,8 @@ impl DataGridPanel {
         .size_full()
     }
 
-    /// Renders the three informational banners (grouped-result, no-PK, builder
-    /// read-only). Each banner is conditionally included; the wrapper div is
+    /// Renders the informational banners (grouped-result, builder read-only).
+    /// Each banner is conditionally included; the wrapper div is
     /// always emitted so the call site never needs a conditional.
     fn render_warning_banners(&self, st: &RenderState) -> impl IntoElement {
         div()
@@ -674,27 +686,6 @@ impl DataGridPanel {
                         .child(
                             Text::caption(dbflux_i18n::t!("document.data.grid.editing.aggregated"))
                                 .color(st.theme.muted_foreground),
-                        ),
-                )
-            })
-            .when(st.show_pk_warning, |d| {
-                d.child(
-                    div()
-                        .debug_selector(|| "missing-primary-key-banner".to_string())
-                        .flex()
-                        .items_center()
-                        .gap(Spacing::SM)
-                        .h(Heights::ROW_COMPACT)
-                        .px(Spacing::SM)
-                        .bg(st.theme.warning.opacity(0.15))
-                        .border_b_1()
-                        .border_color(st.theme.warning.opacity(0.3))
-                        .child(Icon::new(AppIcon::TriangleAlert).small().warning())
-                        .child(
-                            Text::caption(dbflux_i18n::t!(
-                                "document.data.grid.editing.no_primary_key"
-                            ))
-                            .warning(),
                         ),
                 )
             })
@@ -4170,7 +4161,6 @@ mod tests {
 
     const DATA_GRID_STATUS_EXPORT_KEYS: &[&str] = &[
         "document.data.grid.editing.aggregated",
-        "document.data.grid.editing.no_primary_key",
         "document.data.grid.editing.not_single_table",
         "document.data.grid.loading",
         "document.data.grid.empty",

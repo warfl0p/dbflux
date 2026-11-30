@@ -1958,7 +1958,6 @@ document:
         document: 트리
       editing:
         aggregated: 집계된 결과는 편집할 수 없습니다
-        no_primary_key: 이 테이블에는 기본 키가 없습니다 - 편집할 수 없습니다
         not_single_table: "편집 사용 안 함: 결과가 단일 테이블에 바인딩되어 있지 않습니다."
       loading: 불러오는 중…
       empty: 데이터 없음

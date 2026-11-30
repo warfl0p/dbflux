@@ -112,6 +112,14 @@ impl DataGridPanel {
             && !self.limited_rows.loading_next
             && self.grid_table.local_sort_state.is_none()
         {
+            if self.source.is_table() {
+                let page = self
+                    .source
+                    .pagination()
+                    .map(|pagination| pagination.limit());
+                self.fetch_next_table_rows(page.or(Some(100)), cx);
+                return;
+            }
             self.limited_rows.loading_next = true;
             cx.emit(DataGridEvent::NextRowsRequested);
             cx.notify();

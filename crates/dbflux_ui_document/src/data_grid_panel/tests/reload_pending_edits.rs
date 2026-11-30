@@ -563,63 +563,30 @@ fn a_save_reload_that_cannot_run_does_not_leak_its_intent(cx: &mut TestAppContex
     );
 }
 
+/// A table has no pages: it loads its next rows as the grid scrolls, so the
+/// next-page command neither queries nor moves the offset.
 #[gpui::test]
-fn page_change_with_pending_edits_keeps_them_and_skips_the_query(cx: &mut TestAppContext) {
+fn a_table_ignores_the_next_page_command(cx: &mut TestAppContext) {
     init_test_runtime(cx);
 
     let app_state = isolated_test_app_state(cx);
     let window = cx.add_empty_window();
     let panel = keyed_table_panel(window, app_state, Uuid::nil(), vec!["id".to_string()]);
 
-    let handled = window.update(|window, app| {
+    window.update(|window, app| {
         panel.update(app, |panel, cx| {
-            stage_name(panel, 1, "bob", cx);
             panel.dispatch_command(Command::ResultsNextPage, window, cx)
         })
     });
     window.run_until_parked();
 
-    assert!(handled);
     window.update(|_, app| {
         let panel = panel.read(app);
-
-        assert_eq!(staged_names(panel, app), vec![(1, "bob".to_string())]);
-        assert_eq!(
-            panel.source.pagination().map(|p| p.offset()),
-            Some(0),
-            "the page must not move"
-        );
+        assert_eq!(panel.source.pagination().map(|p| p.offset()), Some(0));
         assert!(panel.refresh.state != GridState::Loading);
         assert!(!panel.runner.is_primary_active());
     });
-    assert_eq!(
-        last_toast_title(window),
-        Some(crate::labels::grid_reload_blocked_by_pending_edits())
-    );
-}
-
-#[gpui::test]
-fn page_change_without_pending_edits_runs_the_query(cx: &mut TestAppContext) {
-    init_test_runtime(cx);
-
-    let app_state = isolated_test_app_state(cx);
-    let window = cx.add_empty_window();
-    let panel = keyed_table_panel(window, app_state, Uuid::nil(), vec!["id".to_string()]);
-
-    let handled = window.update(|window, app| {
-        panel.update(app, |panel, cx| {
-            panel.dispatch_command(Command::ResultsNextPage, window, cx)
-        })
-    });
-    window.run_until_parked();
-
-    assert!(handled);
-    assert_eq!(
-        last_toast_title(window),
-        Some(dbflux_i18n::t!(
-            "document.data.grid.error.connection_not_found"
-        ))
-    );
+    assert_eq!(last_toast_title(window), None);
 }
 
 /// A pending delete alone counts as an unsaved edit: the reload would

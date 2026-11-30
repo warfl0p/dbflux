@@ -1958,7 +1958,6 @@ document:
         document: Árbol
       editing:
         aggregated: Los resultados agregados no se pueden editar
-        no_primary_key: Esta tabla no tiene clave primaria; la edición está deshabilitada
         not_single_table: "Edición deshabilitada: el resultado no está vinculado a una sola tabla."
       loading: Cargando…
       empty: Sin datos

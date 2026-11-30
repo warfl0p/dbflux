@@ -1958,7 +1958,6 @@ document:
         document: 树
       editing:
         aggregated: 聚合结果无法编辑
-        no_primary_key: 此表没有主键 - 编辑已禁用
         not_single_table: 编辑已禁用：结果未绑定到单个表。
       loading: 加载中…
       empty: 暂无数据

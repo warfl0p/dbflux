@@ -313,6 +313,46 @@ fn a_table_browse_offers_its_views_in_the_footer(cx: &mut TestAppContext) {
     });
 }
 
+/// A table read cut short by its row limit offers what a limited query
+/// result offers: counting, loading all, and the next rows on scroll. Once
+/// every row is loaded it offers none of them.
+#[gpui::test]
+fn a_table_offers_the_limited_row_actions_until_every_row_is_loaded(cx: &mut TestAppContext) {
+    init_test_runtime(cx);
+
+    let app_state = isolated_test_app_state(cx);
+    let window = cx.add_empty_window();
+    let panel = table_panel(window, app_state);
+
+    window.update(|_, app| {
+        panel.update(app, |panel, cx| {
+            if let DataSource::Table { total_rows, .. } = &mut panel.source {
+                *total_rows = None;
+            }
+            let mut cut_short = reload_result(&["id", "name", "email"], 2);
+            cut_short.set_rows_truncated(true);
+            panel.apply_table_result(
+                Uuid::nil(),
+                TableRef::with_schema("public", "users"),
+                Pagination::default(),
+                Vec::new(),
+                None,
+                cut_short,
+                cx,
+            );
+
+            assert!(!panel.source.is_paginated());
+            assert!(panel.offers_count_rows());
+            assert!(panel.offers_load_all_rows());
+
+            panel.apply_total_count("public.users".to_string(), 2, cx);
+
+            assert!(!panel.offers_count_rows());
+            assert!(!panel.offers_load_all_rows());
+        });
+    });
+}
+
 #[gpui::test]
 fn a_table_keeps_its_json_view_across_a_reload(cx: &mut TestAppContext) {
     init_test_runtime(cx);

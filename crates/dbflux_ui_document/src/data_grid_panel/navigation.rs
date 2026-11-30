@@ -332,12 +332,11 @@ impl DataGridPanel {
 
     // === Pagination ===
 
-    /// Whether a page change must not run: a static result has no pages, and
-    /// unsaved edits are refused like a refresh, since the reload would drop
-    /// them.
+    /// Whether a page change must not run: a static result and a table have
+    /// no pages (a table loads its next rows as the grid scrolls), and unsaved
+    /// edits are refused like a refresh, since the reload would drop them.
     fn page_change_blocked(&self, cx: &mut Context<Self>) -> bool {
-        matches!(self.source, DataSource::QueryResult { .. })
-            || self.reload_blocked_by_pending_edits(cx)
+        !self.source.is_paginated() || self.reload_blocked_by_pending_edits(cx)
     }
 
     pub fn go_to_next_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -346,29 +345,6 @@ impl DataGridPanel {
         }
 
         match &self.source {
-            DataSource::Table {
-                profile_id,
-                database,
-                table,
-                pagination,
-                order_by,
-                total_rows,
-            } => {
-                // Another page is a different row set: the cursor belongs to
-                // the page being left. Marked only where a request is issued,
-                // so an arm that asks for nothing cannot leave the mark behind.
-                self.grid_table.reload = TableReload::ResetRows;
-                self.run_table_query(
-                    *profile_id,
-                    database.clone(),
-                    table.clone(),
-                    pagination.next_page(),
-                    order_by.clone(),
-                    *total_rows,
-                    window,
-                    cx,
-                );
-            }
             DataSource::Collection {
                 profile_id,
                 collection,
@@ -385,7 +361,7 @@ impl DataGridPanel {
                     cx,
                 );
             }
-            DataSource::QueryResult { .. } => {}
+            DataSource::Table { .. } | DataSource::QueryResult { .. } => {}
         }
     }
 
@@ -399,26 +375,6 @@ impl DataGridPanel {
         }
 
         match &self.source {
-            DataSource::Table {
-                profile_id,
-                database,
-                table,
-                order_by,
-                total_rows,
-                ..
-            } => {
-                self.grid_table.reload = TableReload::ResetRows;
-                self.run_table_query(
-                    *profile_id,
-                    database.clone(),
-                    table.clone(),
-                    prev,
-                    order_by.clone(),
-                    *total_rows,
-                    window,
-                    cx,
-                );
-            }
             DataSource::Collection {
                 profile_id,
                 collection,
@@ -435,7 +391,7 @@ impl DataGridPanel {
                     cx,
                 );
             }
-            DataSource::QueryResult { .. } => {}
+            DataSource::Table { .. } | DataSource::QueryResult { .. } => {}
         }
     }
 

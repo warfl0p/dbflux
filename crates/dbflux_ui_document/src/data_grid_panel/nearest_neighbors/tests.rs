@@ -857,15 +857,14 @@ fn the_neighbor_bar_names_the_anchor_row_and_the_column(cx: &mut TestAppContext)
 }
 
 /// The rows are read-only because they are neighbors, not because the table
-/// has no key: no missing-key banner, and the key column keeps its icon.
+/// has no key: the key column keeps its icon.
 #[gpui::test]
-fn similar_rows_show_no_missing_primary_key_banner(cx: &mut TestAppContext) {
+fn similar_rows_keep_the_key_icon(cx: &mut TestAppContext) {
     let (panel, window) = open_rendered_table(cx);
     select_second_row(&panel, window);
     assert!(find_similar_rows(&panel, window));
     redraw(window);
 
-    assert!(window.debug_bounds("missing-primary-key-banner").is_none());
     window.update(|_, app| {
         let table_state = panel
             .read(app)

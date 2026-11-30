@@ -1958,7 +1958,6 @@ document:
         document: Tree
       editing:
         aggregated: Aggregated results cannot be edited
-        no_primary_key: This table has no primary key - editing is disabled
         not_single_table: "Editing disabled: result is not bound to a single table."
       loading: Loading…
       empty: No data
