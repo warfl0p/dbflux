@@ -757,6 +757,10 @@ impl DataTable {
         let sort = state.sort();
         let font_size = fonts::grid_font_size(cx);
         let type_font_size = fonts::grid_type_font_size(cx);
+        // One text line of the header's name row; the type wraps below it,
+        // out of sight, when it does not fit.
+        let header_line = font_size * HEADER_LINE_RATIO;
+        let type_color = theme.muted_foreground.opacity(HEADER_TYPE_ALPHA);
         let column_widths = state.column_widths();
         let h_offset = state.horizontal_offset();
         let state_entity = self.state.clone();
@@ -795,6 +799,7 @@ impl DataTable {
 
                 div()
                     .id(("header-col", col_ix))
+                    .group(HEADER_CELL_GROUP)
                     .relative()
                     .flex()
                     .flex_shrink_0()
@@ -842,32 +847,43 @@ impl DataTable {
                     // Column name — primary affordance, never shrinks. It
                     // pushes the (secondary) type label out of the cell before
                     // its own characters get truncated.
+                    // Name and type share one wrapping line clipped to its
+                    // own height: when the type does not fit after the name
+                    // it wraps out of sight whole, instead of showing a
+                    // truncated "INTEG…".
                     .child(
                         div()
-                            .flex_shrink_0()
-                            .whitespace_nowrap()
-                            .text_size(font_size)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(ChromeColors::strong(theme))
-                            .child(SharedString::from(col_spec.title.clone())),
-                    )
-                    // Type label — muted metadata. Shrinks and truncates first
-                    // when the cell runs out of horizontal space.
-                    .when_some(
-                        (!type_label.is_empty()).then_some(type_label),
-                        |d, label| {
-                            d.child(
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap_x(GridMetrics::HEADER_GAP)
+                            .h(header_line)
+                            .overflow_hidden()
+                            .child(
                                 div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
+                                    .flex_shrink_0()
                                     .whitespace_nowrap()
-                                    .text_size(type_font_size)
+                                    .text_size(font_size)
+                                    .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme.muted_foreground)
-                                    .child(label),
+                                    .child(SharedString::from(col_spec.title.clone())),
                             )
-                        },
+                            .when_some(
+                                (!type_label.is_empty()).then_some(type_label),
+                                |d, label| {
+                                    d.child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .whitespace_nowrap()
+                                            .font_family(fonts::grid_family(cx))
+                                            .text_size(type_font_size)
+                                            .text_color(type_color)
+                                            .child(label),
+                                    )
+                                },
+                            ),
                     )
                     .when(state.is_sortable(), |d| {
                         d.child(sort_button(&state_entity, col_ix, sort_direction, theme))
@@ -925,7 +941,7 @@ impl DataTable {
             .bg(theme.table_head)
             .border_b_1()
             .border_color(theme.input)
-            .font_family(fonts::grid_family(cx))
+            .font_family(fonts::ui_family(cx))
             .child(
                 div()
                     .relative()
@@ -1198,7 +1214,8 @@ impl DataTable {
             "table-rows",
             row_count,
             move |visible_range: Range<usize>, _window: &mut Window, cx: &mut App| {
-                let null_color = crate::tokens::SyntaxColors::for_current(cx).null_value();
+                // NULL is faint italic in the grid, not the syntax null color.
+                let null_color = cx.theme().muted_foreground;
                 let font_size = fonts::grid_font_size(cx);
                 let row_height = fonts::grid_row_height(cx);
                 let nested_icon = fonts::grid_px(cx, CollectionMetrics::NESTED_ICON);
@@ -1355,8 +1372,16 @@ impl DataTable {
     }
 }
 
-/// The sort control of a column header: the current direction in the tint
-/// color, or a muted up-down arrow while the column is unsorted. A click
+/// Hover group of a header cell, so its unsorted arrow shows on hover.
+const HEADER_CELL_GROUP: &str = "grid-header-cell";
+/// Height of the header's name line as a multiple of the grid font size.
+const HEADER_LINE_RATIO: f32 = 1.5;
+/// The type after a column name is fainter than the muted name.
+const HEADER_TYPE_ALPHA: f32 = 0.7;
+
+/// The sort control of a column header: the current direction in the strong
+/// text color, or a muted up-down arrow, shown on hover, while the column is
+/// unsorted. A click
 /// cycles the sort and stops there, so it does not also select the column.
 fn sort_button(
     state: &Entity<DataTableState>,
@@ -1365,8 +1390,8 @@ fn sort_button(
     theme: &gpui_component::theme::Theme,
 ) -> impl IntoElement {
     let (arrow, color) = match direction {
-        Some(SortDirection::Ascending) => (AppIcon::ArrowUp, ChromeColors::tint(theme)),
-        Some(SortDirection::Descending) => (AppIcon::ArrowDown, ChromeColors::tint(theme)),
+        Some(SortDirection::Ascending) => (AppIcon::ArrowUp, ChromeColors::strong(theme)),
+        Some(SortDirection::Descending) => (AppIcon::ArrowDown, ChromeColors::strong(theme)),
         None => (AppIcon::ArrowUpDown, theme.muted_foreground),
     };
     let state = state.clone();
@@ -1377,6 +1402,13 @@ fn sort_button(
         .flex_shrink_0()
         .ml_auto()
         .cursor_pointer()
+        // An unsorted column shows its arrow only while the header cell is
+        // hovered; the sorted column always shows its direction.
+        .when(direction.is_none(), |button| {
+            button
+                .opacity(0.0)
+                .group_hover(HEADER_CELL_GROUP, |style| style.opacity(1.0))
+        })
         .child(Icon::new(arrow).size(GridMetrics::HEADER_ICON).color(color))
         .on_click(move |_event: &ClickEvent, _window, cx| {
             cx.stop_propagation();

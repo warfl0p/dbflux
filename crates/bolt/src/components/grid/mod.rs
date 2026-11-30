@@ -410,6 +410,15 @@ pub fn render_rows(
                         })
                         .when(paint.italic, |d| d.italic())
                         .when(paint.line_through, |d| d.line_through())
+                        // Numbers read right-aligned, as in DBeaver; a cell
+                        // with a nested marker or a label pair keeps its
+                        // leading layout.
+                        .when(
+                            view.align == CellAlignment::Right
+                                && view.nested.is_none()
+                                && !has_secondary,
+                            |d| d.justify_end(),
+                        )
                         .on_click({
                             let on_cell_click = Arc::clone(&host.on_cell_click);
                             move |event: &ClickEvent, window, cx| {
@@ -539,8 +548,10 @@ pub fn render_rows(
                                 .size_full()
                                 .pr(GridMetrics::CELL_PADDING_X)
                                 .text_size(font_size)
-                                .text_color(if is_active_row || is_reference_row {
+                                .text_color(if is_reference_row {
                                     tint
+                                } else if is_active_row {
+                                    colors.foreground
                                 } else {
                                     colors.input
                                 })

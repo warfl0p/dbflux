@@ -4949,7 +4949,7 @@ settings:
       error: "Editor font size must be a number from %{min} to %{max}"
     grid_font_family:
       label: "Data grid font"
-      help: "Font of table cells and column names."
+      help: "Font of table cells."
       option:
         same_as_editor: "Same as editor"
     grid_font_size:

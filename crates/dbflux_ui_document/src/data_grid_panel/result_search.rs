@@ -155,9 +155,48 @@ impl DataGridPanel {
     /// The sub-toolbar segments of a query result: the search field at the
     /// right end. The statement caption is kept for reference but not shown,
     /// since the editor already tells which statement ran.
+    /// Draws the result bar above the grid with `extras` at its right end;
+    /// see `ChromeState::result_bar_extras`.
+    pub(crate) fn set_result_bar_extras(
+        &mut self,
+        extras: super::ResultBarExtras,
+        cx: &mut Context<Self>,
+    ) {
+        self.chrome.result_bar_extras = Some(extras);
+        cx.notify();
+    }
+
+    /// The search field as the result bar draws it.
+    pub(super) fn render_result_search_field(&self, cx: &App) -> Option<AnyElement> {
+        let input = self.result_search.input.clone()?;
+
+        Some(
+            div()
+                .flex_shrink_0()
+                .w(EditorMetrics::RESULT_SEARCH_WIDTH)
+                .child(
+                    Input::new(&input)
+                        .id("result-search")
+                        .small()
+                        .cleanable(true)
+                        .prefix(
+                            Icon::new(AppIcon::Search)
+                                .size(EditorMetrics::RESULT_SEARCH_ICON)
+                                .color(cx.theme().muted_foreground),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
     pub(super) fn result_toolbar_segments(entity: &Entity<Self>, cx: &App) -> Vec<ToolbarSegment> {
         let panel = entity.read(cx);
         let mut segments = Vec::new();
+
+        // A result whose bar sits on top draws the search field in that bar.
+        if panel.chrome.result_bar_extras.is_some() {
+            return segments;
+        }
 
         if let Some(input) = panel.result_search.input.clone() {
             segments.push(ToolbarSegment {

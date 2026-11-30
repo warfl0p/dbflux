@@ -2219,21 +2219,21 @@ impl CodeDocument {
                 }
             });
 
-        let view_handle = DataGridPanel::into_view_handle(grid.clone(), cx);
+        // The editor's result actions (Refresh, the below/beside switch,
+        // maximize) join the grid's own result bar, so a result has one bar.
         let document = cx.entity().downgrade();
-        let chrome = ToolbarSegment {
-            position: SegmentPosition::Right,
-            index: 1,
-            builder: Box::new(move |window, cx| {
+        let extras: crate::data_grid_panel::ResultBarExtras =
+            std::rc::Rc::new(move |window, cx| {
                 document
                     .update(cx, |document, cx| {
                         document.render_results_chrome(window, cx)
                     })
                     .unwrap_or_else(|_| div().into_any_element())
-            }),
-        };
-        let result_panel =
-            cx.new(|cx| ResultPanel::new(view_handle, cx).with_segments(vec![chrome]));
+            });
+        grid.update(cx, |grid, cx| grid.set_result_bar_extras(extras, cx));
+
+        let view_handle = DataGridPanel::into_view_handle(grid.clone(), cx);
+        let result_panel = cx.new(|cx| ResultPanel::new(view_handle, cx));
 
         let tab = ResultTab {
             id: tab_id,

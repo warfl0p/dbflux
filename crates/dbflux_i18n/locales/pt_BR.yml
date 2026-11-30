@@ -4942,7 +4942,7 @@ settings:
       error: "O tamanho da fonte do editor deve ser um número de %{min} a %{max}"
     grid_font_family:
       label: "Fonte da grade de dados"
-      help: "Fonte das células e dos nomes de coluna."
+      help: "Fonte das células da tabela."
       option:
         same_as_editor: "Igual ao editor"
     grid_font_size:

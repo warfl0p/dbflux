@@ -23,7 +23,7 @@ use gpui_component::{ActiveTheme, Sizable};
 use crate::controls::{GpuiInput as Input, InputState};
 use crate::fonts;
 use crate::primitives::{Chamfer, ChamferRing, Text};
-use crate::tokens::{ChromeColors, FontSizes, RowColors, Spacing, SyntaxColors};
+use crate::tokens::{ChromeColors, FontSizes, RowColors, Spacing};
 
 use super::model::{CellValue, EditBuffer, TableModel, VisualRowSource};
 use super::selection::CellCoord;
@@ -227,7 +227,8 @@ fn render_fields(
     };
     let is_pending_delete = record.state.is_pending_delete();
     let null_value = CellValue::null();
-    let null_color = SyntaxColors::for_current(cx).null_value();
+    // NULL is faint italic, not the syntax null color.
+    let null_color = cx.theme().muted_foreground;
 
     visible_range
         .map(|col_ix| {

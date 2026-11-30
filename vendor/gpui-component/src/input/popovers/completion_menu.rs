@@ -4,9 +4,9 @@ use fuzzy_matcher::FuzzyMatcher as _;
 use fuzzy_matcher::skim::SkimMatcherV2;
 use gpui::{
     Action, AnyElement, App, AppContext, AvailableSpace, Context, DismissEvent, Empty, Entity,
-    EventEmitter, Half as _, HighlightStyle, InteractiveElement as _, IntoElement,
-    ParentElement, Pixels, Render, RenderOnce, SharedString, Styled, StyledText, Subscription,
-    WeakEntity, Window, deferred, div, prelude::FluentBuilder, px, relative,
+    EventEmitter, Half as _, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement,
+    Pixels, Render, RenderOnce, SharedString, Styled, StyledText, Subscription, WeakEntity, Window,
+    deferred, div, prelude::FluentBuilder, px, relative,
 };
 use gpui_base::TestSupportExt as _;
 use lsp_types::{CompletionItem, CompletionItemKind};
@@ -190,18 +190,23 @@ impl RenderOnce for CompletionMenuItem {
             .as_ref()
             .and_then(|details| details.description.clone());
 
+        // DBFlux fork: 24 px rows at 12.5 px, the selected row in the accent
+        // at 55 %, as the command palette.
         h_flex()
             .id(self.ix)
             .gap_2()
-            .p_1()
-            .text_xs()
+            .h(px(24.))
+            .px_2()
+            .text_size(gpui::rems(12.5 / 16.))
             .line_height(relative(1.))
             .rounded(cx.theme().radius.half())
             .when(item.deprecated.unwrap_or(false), |this| this.line_through())
             .hover(|this| this.bg(cx.theme().accent.opacity(0.8)))
             // Only the background marks the selected row, so its label keeps
             // its kind color.
-            .when(self.selected, |this| this.bg(cx.theme().primary.opacity(0.35)))
+            .when(self.selected, |this| {
+                this.bg(cx.theme().primary.opacity(0.55))
+            })
             .child(
                 div()
                     .flex_1()

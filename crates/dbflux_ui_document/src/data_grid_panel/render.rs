@@ -271,6 +271,34 @@ impl Render for DataGridPanel {
         let aggregate_view =
             st.document_collection && st.document_tab == documents::CollectionTab::Aggregate;
 
+        // A query result draws its one result bar above the grid; every other
+        // source keeps it as the footer.
+        let bar_on_top = self.chrome.result_bar_extras.is_some();
+        let mut status_bar = (!schema_view && !aggregate_view && !table_side_view).then(|| {
+            self.render_status_bar(
+                st.row_count,
+                &st.exec_time,
+                st.is_paginated,
+                st.pagination_info.clone(),
+                st.total_pages,
+                st.can_prev,
+                st.can_next,
+                st.sort_info.clone(),
+                st.has_data,
+                // A document collection counts its staged edits in the view row.
+                if st.document_collection {
+                    0
+                } else {
+                    st.dirty_count
+                },
+                st.is_editable,
+                &st.theme,
+                window,
+                cx,
+            )
+            .into_any_element()
+        });
+
         div()
             .track_focus(&st.focus_handle)
             .flex()
@@ -324,33 +352,13 @@ impl Render for DataGridPanel {
             .when(st.show_panel_controls && st.shows_content_controls, |d| {
                 d.child(self.render_panel_controls_header(&st, cx))
             })
+            .when(bar_on_top, |d| d.children(status_bar.take()))
             .child(if table_side_view {
                 self.render_table_view_body(cx)
             } else {
                 self.render_content_body(&st, cx)
             })
-            .when(!schema_view && !aggregate_view && !table_side_view, |d| {
-                d.child(self.render_status_bar(
-                    st.row_count,
-                    &st.exec_time,
-                    st.is_paginated,
-                    st.pagination_info,
-                    st.total_pages,
-                    st.can_prev,
-                    st.can_next,
-                    st.sort_info,
-                    st.has_data,
-                    // A document collection counts its staged edits in the view row.
-                    if st.document_collection {
-                        0
-                    } else {
-                        st.dirty_count
-                    },
-                    st.is_editable,
-                    &st.theme,
-                    cx,
-                ))
-            })
+            .children(status_bar)
             .when_some(self.context_menu.as_ref(), |d, menu| {
                 d.child(self.render_context_menu(menu, st.is_editable, cx))
             })
@@ -3530,12 +3538,22 @@ impl DataGridPanel {
         pending_change_count: usize,
         is_editable: bool,
         theme: &gpui_component::theme::Theme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         // A grid of rows that cannot be edited says so next to its row count
         // (AppByzEditor footer). Document collections count documents instead.
         let shows_read_only =
             !is_editable && self.collection.raw.is_none() && !self.result.columns.is_empty();
+
+        // A query result's bar sits above the grid and carries the host's
+        // actions; see `ChromeState::result_bar_extras`.
+        let on_top = self.chrome.result_bar_extras.is_some();
+        let extras = self
+            .chrome
+            .result_bar_extras
+            .clone()
+            .map(|extras| extras(window, cx));
 
         // Every source hosts its whole view switch here, Chart included, so a
         // table and a query result share one footer.
@@ -3557,7 +3575,6 @@ impl DataGridPanel {
                             SharedString::from(format!("result-view-{}", mode.label())),
                             crate::labels::table_view_mode_label(*mode),
                         )
-                        .icon(Self::result_mode_icon(*mode))
                     })
                     .collect();
                 let modes = available_modes.clone();
@@ -3582,17 +3599,14 @@ impl DataGridPanel {
                 )
             });
 
-        let footer_item = |icon: AppIcon, label: String| {
+        // Idle facts (row count, read-only, sort) are plain text: an icon
+        // marks only a state that needs attention.
+        let footer_item = |_icon: AppIcon, label: String| {
             div()
                 .flex()
                 .flex_shrink_0()
                 .items_center()
                 .gap(ResultMetrics::FOOTER_ITEM_GAP)
-                .child(
-                    Icon::new(icon)
-                        .size(ResultMetrics::FOOTER_ICON)
-                        .color(muted),
-                )
                 .child(label)
         };
 
@@ -3785,13 +3799,15 @@ impl DataGridPanel {
             .justify_end()
             .items_center()
             .gap(ResultMetrics::FOOTER_GAP)
+            .when(on_top, |d| d.children(self.render_result_search_field(cx)))
             .when(has_data, |d| d.child(self.render_export_button(cx)))
             .child(
                 div()
                     .flex_shrink_0()
                     .font_family(dbflux_components::fonts::editor_family(cx))
                     .child(exec_time.to_string()),
-            );
+            )
+            .children(extras);
 
         div()
             .debug_selector(|| "data-grid-footer".to_string())
@@ -3801,7 +3817,8 @@ impl DataGridPanel {
             .gap(ResultMetrics::FOOTER_GAP)
             .h(ResultMetrics::FOOTER_HEIGHT)
             .px(ResultMetrics::FOOTER_PADDING_X)
-            .border_t_1()
+            .when(on_top, |bar| bar.border_b_1())
+            .when(!on_top, |bar| bar.border_t_1())
             .border_color(theme.border)
             .bg(theme.background)
             .text_size(ResultMetrics::FOOTER_FONT)

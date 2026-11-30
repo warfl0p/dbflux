@@ -4949,7 +4949,7 @@ settings:
       error: "편집기 글꼴 크기는 %{min}에서 %{max} 사이의 숫자여야 합니다"
     grid_font_family:
       label: "데이터 그리드 글꼴"
-      help: "표 셀과 열 이름에 쓰이는 글꼴입니다."
+      help: "표 셀에 쓰이는 글꼴입니다."
       option:
         same_as_editor: "편집기와 동일"
     grid_font_size:
