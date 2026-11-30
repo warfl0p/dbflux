@@ -5038,7 +5038,7 @@ mod tests {
         let en = dbflux_i18n::t!("document.key_value.history_modal.save.title", locale = "en");
         let es = dbflux_i18n::t!("document.key_value.history_modal.save.title", locale = "es");
 
-        assert_eq!(en, "Save Query");
+        assert_eq!(en, "Save query");
         assert_ne!(en, es);
     }
 
@@ -5046,15 +5046,15 @@ mod tests {
     fn add_member_modal_title_covers_every_key_type() {
         use dbflux_core::KeyType;
 
-        assert_eq!(add_member_modal_title(KeyType::Hash), "Add Hash Fields");
-        assert_eq!(add_member_modal_title(KeyType::Stream), "Add Stream Entry");
-        assert_eq!(add_member_modal_title(KeyType::List), "Add List Members");
-        assert_eq!(add_member_modal_title(KeyType::Set), "Add Set Members");
+        assert_eq!(add_member_modal_title(KeyType::Hash), "Add hash fields");
+        assert_eq!(add_member_modal_title(KeyType::Stream), "Add stream entry");
+        assert_eq!(add_member_modal_title(KeyType::List), "Add list members");
+        assert_eq!(add_member_modal_title(KeyType::Set), "Add set members");
         assert_eq!(
             add_member_modal_title(KeyType::SortedSet),
-            "Add Sorted Set Members"
+            "Add sorted set members"
         );
-        assert_eq!(add_member_modal_title(KeyType::String), "Add Member");
+        assert_eq!(add_member_modal_title(KeyType::String), "Add member");
     }
 
     #[test]
@@ -5078,15 +5078,15 @@ mod tests {
 
         assert_eq!(
             add_member_modal_placeholders(KeyType::Hash),
-            ("Enter Field".to_string(), "Enter Value".to_string())
+            ("Enter field".to_string(), "Enter value".to_string())
         );
         assert_eq!(
             add_member_modal_placeholders(KeyType::SortedSet),
-            ("Enter Member".to_string(), "Enter Score".to_string())
+            ("Enter member".to_string(), "Enter score".to_string())
         );
         assert_eq!(
             add_member_modal_placeholders(KeyType::List),
-            ("Enter Member".to_string(), String::new())
+            ("Enter member".to_string(), String::new())
         );
     }
 
@@ -5133,7 +5133,7 @@ mod tests {
             locale = "es"
         );
 
-        assert_eq!(en, "Add Hash Fields");
+        assert_eq!(en, "Add hash fields");
         assert_ne!(en, es);
     }
 
@@ -5341,7 +5341,7 @@ mod tests {
         let en = dbflux_i18n::t!("document.audit.actor.mcp_client", locale = "en");
         let es = dbflux_i18n::t!("document.audit.actor.mcp_client", locale = "es");
 
-        assert_eq!(en, "MCP Client");
+        assert_eq!(en, "MCP client");
         assert_ne!(en, es);
     }
 

@@ -1503,7 +1503,7 @@ mod tests {
         let en = dbflux_i18n::t!("access.select_proxy", locale = "en");
         let es = dbflux_i18n::t!("access.select_proxy", locale = "es");
 
-        assert_eq!(en, "Select Proxy");
+        assert_eq!(en, "Select proxy");
         assert_eq!(es, "Seleccionar proxy");
     }
 
@@ -1544,7 +1544,7 @@ mod tests {
         let en = dbflux_i18n::t!("access.use_ssh_tunnel", locale = "en");
         let es = dbflux_i18n::t!("access.use_ssh_tunnel", locale = "es");
 
-        assert_eq!(en, "Use SSH Tunnel");
+        assert_eq!(en, "Use SSH tunnel");
         assert_eq!(es, "Usar túnel SSH");
     }
 

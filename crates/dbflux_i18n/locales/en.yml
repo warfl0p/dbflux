@@ -1,6 +1,6 @@
 access:
   tab_label: Access
-  method_label: Access Method
+  method_label: Access method
   direct_hint: Direct connections use the database fields from the Main tab.
   auth_profile_optional: Auth Profile (optional)
   manage: Manage
@@ -8,30 +8,30 @@ access:
   refresh: Refresh
   auth_profile_hint: Used for resolving Secret/Parameter/Auth value sources in Direct mode.
   session_valid: Auth profile session is valid
-  ssm_title: SSM Port Forwarding
+  ssm_title: SSM port forwarding
   ssm_instance_id: Instance ID
   ssm_region: Region
-  ssm_remote_port: Remote Port
+  ssm_remote_port: Remote port
   ssm_port_hint: DBFlux and the OS auto-assign the local tunnel port. Only Remote Port is configurable here.
-  auth_profile: Auth Profile
+  auth_profile: Auth profile
   proxy_no_profiles: No proxy profiles configured
   proxy_no_profiles_hint: Add proxies in Settings > Proxies
   proxy_disabled_label: "%{name} (disabled)"
-  select_proxy: Select Proxy
+  select_proxy: Select proxy
   clear: Clear
-  proxy_details: Proxy Details
+  proxy_details: Proxy details
   proxy_type: Type
   proxy_host: Host
   proxy_auth: Auth
   proxy_auth_basic_with_username: "Basic (%{username})"
   proxy_enabled: Enabled
-  proxy_no_proxy: No Proxy
+  proxy_no_proxy: No proxy
   value_yes: "Yes"
   value_no: "No"
   no_proxy_placeholder: (none)
   edit_in_settings: Edit in Settings
-  use_ssh_tunnel: Use SSH Tunnel
-  ssh_tunnel_label: SSH Tunnel
+  use_ssh_tunnel: Use SSH tunnel
+  ssh_tunnel_label: SSH tunnel
   ssh_server_saved: SSH Server (saved tunnel)
   test_ssh: Test SSH
   testing_ssh: Testing SSH connection…
@@ -96,7 +96,7 @@ common:
       no_date_range: No date range selected
       incomplete_time_selection: Incomplete time selection
 charts:
-  default_import_name: Imported Dashboard
+  default_import_name: Imported dashboard
   orphaned_profile_label: (orphaned)
   status:
     loading_namespaces: Loading metric namespaces
@@ -177,12 +177,12 @@ components:
     close: Close
   value_source:
     literal: Literal
-    env: Environment Variable
-    dotenv: "Dotenv File"
-    file: "Secret File"
+    env: Environment variable
+    dotenv: "Dotenv file"
+    file: "Secret file"
     secret: Secret Manager
     parameter: Parameter Store
-    auth: Auth Session Field
+    auth: Auth session field
     json_key_placeholder: JSON key (optional)
     placeholder:
       env: "VARIABLE_NAME"
@@ -346,24 +346,24 @@ connection_manager:
     ca_cert_path: Path to CA certificate
     client_cert_path: Path to client certificate
     client_key_path: Path to client key
-    select_ssh_tunnel: Select SSH Tunnel
-    select_proxy: Select Proxy
+    select_ssh_tunnel: Select SSH tunnel
+    select_proxy: Select proxy
     none: None
-    use_driver_default: Use Driver Default
+    use_driver_default: Use driver default
     no_hook: No hook
     select_trusted_client: Select trusted client
     filter_trusted_clients: "Filter by name or id…"
     no_role: No role
     no_policy: No policy
     extra_hook_ids: extra hook IDs (comma-separated)
-    use_connection_auth_profile: Use Connection Auth Profile
+    use_connection_auth_profile: Use connection auth profile
     select_additional_roles: "Select additional roles…"
     select_additional_policies: "Select additional policies…"
   access_method:
     direct: Direct
-    ssh_tunnel: SSH Tunnel
+    ssh_tunnel: SSH tunnel
     proxy: Proxy
-    ssm: SSM Port Forwarding
+    ssm: SSM port forwarding
   overrides:
     refresh_policy: "Refresh policy"
     refresh_interval: "Refresh interval (s)"
@@ -377,18 +377,18 @@ connection_manager:
   form_title:
     edit: "Edit %{driver} connection"
     new: "New %{driver} connection"
-  connection_overrides_title: Connection Overrides
-  connection_hooks_title: Connection Hooks
+  connection_overrides_title: Connection overrides
+  connection_hooks_title: Connection hooks
   new_auth_profile: "New auth profile…"
-  aws_sso_wizard_title: AWS SSO Wizard
+  aws_sso_wizard_title: AWS SSO wizard
   aws_sso_open_failed: Failed to open AWS SSO wizard window
-  select_ssh_key_title: Select SSH Private Key
+  select_ssh_key_title: Select SSH private key
   select_ca_cert: Select CA certificate
   select_client_cert: Select client certificate
   select_client_key: Select client key
   filter_certificates: Certificates / keys
   filter_all_files: All files
-  select_database_file: Select Database File
+  select_database_file: Select database file
   auth:
     profile_created_sso: Selected profile created by AWS SSO wizard.
     profile_created_wizard: Selected profile created by wizard.
@@ -404,11 +404,11 @@ connection_manager:
     session_status_expired: "Session status: expired"
     session_status_login_required: "Session status: login required"
     ssh_config_incomplete: SSH configuration incomplete
-  driver_settings_title: Driver Settings
+  driver_settings_title: Driver settings
   driver_no_custom_settings: This driver has no custom settings.
   mcp_disabled: MCP disabled for this connection
   mcp_not_compiled: This build was compiled without MCP support.
-  mcp_governance_title: MCP Governance
+  mcp_governance_title: MCP governance
   enable_mcp: Enable MCP for this connection
   mcp_badge_granted: granted
   mcp_badge_no_access: no access
@@ -462,7 +462,7 @@ connection_manager:
     test_connection: "Test connection"
     save: Save
     browse: Browse
-  window_title: Connection Manager
+  window_title: Connection manager
   driver_select:
     search_placeholder: "Filter by name, driver or port"
     title: "New connection"
@@ -546,7 +546,7 @@ connection_manager:
       bundle_path: "Path to TOML bundle…"
       secret_value: Enter secret value
     dialog:
-      open_title: Open Connection Bundle
+      open_title: Open connection bundle
     filter:
       toml: TOML bundle
       all: All files
@@ -653,7 +653,7 @@ connection_manager:
       bundle: DBflux bundle
     external:
       dialog:
-        open_title: Open File
+        open_title: Open file
       filter:
         primary: Connection file
         secondary: Credentials file
@@ -678,8 +678,8 @@ connection_manager:
           many: "Import %{count} connections"
 connections:
   window:
-    manager_title: Connection Manager
-    edit_title: Edit Connection
+    manager_title: Connection manager
+    edit_title: Edit connection
   toast:
     export_from_menu: "Export a connection from its menu"
     export_from_menu_body: "Right-click a connection in the sidebar and choose Export."
@@ -951,10 +951,10 @@ document:
       range: "%{start}-%{end} of %{total} %{unit}"
     actor:
       app: App
-      external_auth_provider: External Auth Provider
-      external_driver: External Driver
+      external_auth_provider: External auth provider
+      external_driver: External driver
       hook: Hook
-      mcp_client: MCP Client
+      mcp_client: MCP client
       script: Script
       system: System
       user: User
@@ -964,11 +964,11 @@ document:
       governance: Governance
       hook: Hook
       mcp: MCP
-      object_storage: Object Storage
+      object_storage: Object storage
       query: Query
       script: Script
       system: System
-      secret_store: "Secret Store"
+      secret_store: "Secret store"
     export:
       unsupported_source: Export is only available for the built-in audit viewer
       exported:
@@ -993,7 +993,7 @@ document:
       message: Message
       outcome: Outcome
       partition: Partition
-      secondary_time: Secondary Time
+      secondary_time: Secondary time
       source: Source
       summary: Summary
       time: Time
@@ -1030,8 +1030,8 @@ document:
         chart: Chart
         table: Table
       y_scale:
-        linear: "Y: Linear"
-        log: "Y: Log"
+        linear: "Y: linear"
+        log: "Y: log"
     level:
       debug: Debug
       error: Error
@@ -1127,7 +1127,7 @@ document:
     status:
       duration_tooltip: Client-side duration of the last object-store call
     new_bucket:
-      title: New Bucket
+      title: New bucket
       field:
         name: Name
         name_hint: "3-63 characters · lowercase letters, digits, dots and hyphens"
@@ -1465,8 +1465,8 @@ document:
         empty_hint: "Snippets belong to one query language and only appear in editors of that language. Add yours in Settings › Snippets."
         count_one: "1 snippet"
         count_many: "%{count} snippets"
-        hint_insert: "Enter Insert"
-        hint_close: "Esc Close"
+        hint_insert: "Enter insert"
+        hint_close: "Esc close"
         load_error: "Could not load the snippets"
         invalid_body: "The snippet “%{prefix}” has an invalid body and was not inserted"
     layout:
@@ -1496,7 +1496,7 @@ document:
         title: "Running…"
         body: Query in progress
       error:
-        title: Query Error
+        title: Query error
       empty: Run a query to see results
       awaiting_connection: Connect to this database to view the routine definition.
     script_confirm:
@@ -1505,8 +1505,8 @@ document:
         one: "No text is selected, so the entire script will run as %{count} statement in order. Continue?"
         many: "No text is selected, so the entire script will run as %{count} statements in order. Continue?"
       cancel: Cancel
-      run: Run Script
-      run_statement: "Run Only This Statement"
+      run: Run script
+      run_statement: "Run only this statement"
       transaction:
         title: "Transaction statement under the cursor"
         message: "The statement under the cursor (line %{line}) is \"%{statement}\", which only opens or ends a transaction. Running it alone does not run the rest of the script. Run the entire script of %{count} statements instead?"
@@ -1517,7 +1517,7 @@ document:
         body: This query may be dangerous.
       dont_ask_again: "Don't ask again"
       cancel: Cancel
-      run_anyway: Run Anyway
+      run_anyway: Run anyway
       kind:
         delete_no_where:
           title: DELETE without WHERE
@@ -1535,10 +1535,10 @@ document:
           title: ALTER
           body: ALTER will modify the structure
         script:
-          title: Dangerous Script
+          title: Dangerous script
           body: This script contains potentially destructive statements
         admin_script:
-          title: Admin Script
+          title: Admin script
           body: This script contains admin commands and requires admin-level confirmation
         mongo_delete_many:
           title: deleteMany with empty filter
@@ -1623,14 +1623,14 @@ document:
       changed: "This file changed on disk while this tab has unsaved edits."
       deleted: "This file was deleted on disk."
       reload: "Reload from Disk"
-      keep_mine: "Keep Mine"
-      save_again: "Save Again"
+      keep_mine: "Keep mine"
+      save_again: "Save again"
       missing: "%{path} no longer exists"
       reload_failed: "Could not reload %{path}"
     file_ops:
       save_as:
-        title: Save Script As
-        all_files: All Files
+        title: Save script as
+        all_files: All files
       error:
         save_failed: "Failed to save file: %{error}"
         dialog_unavailable: "Save failed — file dialog unavailable and fallback directory could not be created: %{error}"
@@ -1705,7 +1705,7 @@ document:
       position_overlap: Position overlaps another panel
       save_position_failed: "Failed to save panel position: %{message}"
     toolbar:
-      add_panel: + Add Panel
+      add_panel: Add panel
       apply: Apply
       save_as_editable: Save as editable
       save_as_editable_tooltip: Clone this overview into a new editable dashboard
@@ -1852,9 +1852,9 @@ document:
         hide: "Hide results"
         query_history: "Query history…"
         step_to_root: "Back to the documents"
-        view_documents: "Show Documents"
-        view_schema: "Show Schema"
-        view_aggregate: "Show Aggregate"
+        view_documents: "Show documents"
+        view_schema: "Show schema"
+        view_aggregate: "Show aggregate"
         show_view: "Show %{view}"
         value_format: "Read the value as %{format}"
         value_wrap: "Wrap or unwrap the value lines"
@@ -1862,12 +1862,12 @@ document:
         value_compact: "Compact the value"
         value_revert: "Revert the value"
         value_save: "Save the value"
-        view_table_data: "Show Data"
-        view_table_columns: "Show Columns"
-        view_table_partitions: "Show Partitions"
-        view_table_properties: "Show Properties"
-        view_table_statistics: "Show Statistics"
-        view_table_source: "Show Source"
+        view_table_data: "Show data"
+        view_table_columns: "Show columns"
+        view_table_partitions: "Show partitions"
+        view_table_properties: "Show properties"
+        view_table_statistics: "Show statistics"
+        view_table_source: "Show source"
         column_picker: "Choose columns"
         refresh_profile: "Refresh column statistics"
         sample_profile: "Profile the first rows"
@@ -2180,12 +2180,12 @@ document:
         source: "Source"
       properties:
         column:
-          name: "Column Name"
+          name: "Column name"
           position: "#"
-          type: "Data Type"
-          not_null: "Not Null"
+          type: "Data type"
+          not_null: "Not null"
           default: "Default"
-          primary_key: "Primary Key"
+          primary_key: "Primary key"
         loading: "Reading the properties…"
         no_columns: "No columns"
         columns_failed: "Reading the columns failed: %{error}"
@@ -2372,7 +2372,7 @@ document:
           count: Count
           size: Serialized size
   export_wizard:
-    title: Export Data
+    title: Export data
     title_tables:
       one: "Export %{count} table"
       many: "Export %{count} tables"
@@ -2393,7 +2393,7 @@ document:
       no_folder_chosen: No folder chosen
       choose_folder: "Choose"
       choosing: "Choosing…"
-      dialog_title: Choose Export Folder
+      dialog_title: Choose export folder
       segment_size_label: "Chunk size"
       segment_size_hint: "rows per file segment"
       segment_size_placeholder: Segment / chunk size
@@ -2430,7 +2430,7 @@ document:
       title: Review export plan
       summary: "%{count} table(s) as %{format} to %{folder}"
       segment_size: "Segment / chunk size: %{size}"
-      start_export: Start Export
+      start_export: Start export
     running:
       title: "Exporting…"
       position:
@@ -2663,20 +2663,20 @@ document:
       admin_safe: "Admin (safe)"
       admin_destructive: "Admin (destructive)"
   import_wizard:
-    title: Import Data
+    title: Import data
     task:
       one: "Import %{count} table"
       many: "Import %{count} tables"
     rail:
-      pick_folder: Pick Source
+      pick_folder: Pick source
       configure: Configure
       confirm: Confirm
       run: Run
     pick_folder:
       description: "Choose the folder that contains manifest.json and the exported table files."
-      choose_folder: "Choose Folder…"
+      choose_folder: "Choose folder…"
       reading_manifest: "Reading manifest…"
-      dialog_title: Choose Import Folder
+      dialog_title: Choose import folder
       error:
         no_connection: No active connection for this profile
         no_dialog: No folder picker available on this platform
@@ -2690,14 +2690,14 @@ document:
       target_placeholder: Target column
       source_placeholder: Source column
       source_unset: "(unset)"
-      apply_mapping: Apply Mapping
+      apply_mapping: Apply mapping
       continue: Continue
       unmatched_source: "Unmatched source column(s), will be skipped unless remapped: %{names}"
       truncate_unavailable: "This connection can't truncate tables, so Truncate isn't listed. Choose Recreate to replace the table instead."
     pick_file:
       description: "Or import a single file into one table: CSV, JSON, JSON Lines, XML or a spreadsheet."
       description_sql: "Or import a single file into one table: CSV, JSON, JSON Lines, XML or a spreadsheet. A .sql file runs as a script on a SQL connection."
-      choose_file: "Choose File…"
+      choose_file: "Choose file…"
       reading_file: "Reading file…"
       dialog_title: "Choose File to Import"
       filter_label: "CSV, JSON, JSON Lines, XML and spreadsheets"
@@ -2718,7 +2718,7 @@ document:
       source: "File: %{file} (%{format})"
       target_table_label: "Target table"
       target_table_placeholder: "Table name (defaults to the file name)"
-      use_table: "Use Table"
+      use_table: "Use table"
       null_text_hint: "Text in the file that stands for NULL. With empty text, an empty field is NULL."
       json_no_options: "JSON and JSON Lines have no import options: the file itself defines the columns and the NULLs."
       xml_no_options: "XML has no import options: the file itself defines the columns and the NULLs."
@@ -2852,7 +2852,7 @@ document:
         starting: "Starting…"
         transaction_line: "One transaction: Nothing is saved until the last statement succeeds."
         no_transaction_line: "No transaction: Each statement is saved as it runs."
-        cancel: "Cancel Run"
+        cancel: "Cancel run"
         cancelling: "Cancelling…"
       toast:
         completed: "Script completed"
@@ -3145,12 +3145,12 @@ document:
         members: Members
       submit: Add
       title:
-        default: Add Member
-        hash: Add Hash Fields
-        list: Add List Members
-        set: Add Set Members
-        sorted_set: Add Sorted Set Members
-        stream: Add Stream Entry
+        default: Add member
+        hash: Add hash fields
+        list: Add list members
+        set: Add set members
+        sorted_set: Add sorted set members
+        stream: Add stream entry
     context_menu:
       add_entry: Add entry…
       add_member: Add member…
@@ -3179,7 +3179,7 @@ document:
         name_placeholder: Query name
         name_required: Enter a name for the query
         success_toast: Saved query
-        title: Save Query
+        title: Save query
       search_placeholder: "Search…"
       tabs:
         recent: Recent
@@ -3195,7 +3195,7 @@ document:
         add_member: "Add member to %{key}"
         create_key: "Create key %{key}"
     new_key:
-      title: New Key
+      title: New key
       key_type:
         label: Key Type*
         placeholder: "Select type"
@@ -3204,13 +3204,13 @@ document:
         placeholder: No limit
       key_name:
         label: Key Name*
-        placeholder: Enter Key Name
+        placeholder: Enter key name
       value:
         label: Value
-        placeholder: Enter Value
-      field_placeholder: Enter Field
-      member_placeholder: Enter Member
-      score_placeholder: Enter Score
+        placeholder: Enter value
+      field_placeholder: Enter field
+      member_placeholder: Enter member
+      score_placeholder: Enter score
       error:
         key_name_required: Key name is required
         ttl_invalid: TTL must be a positive integer
@@ -3223,7 +3223,7 @@ document:
         hash: Hash
         list: List
         set: Set
-        sorted_set: Sorted Set
+        sorted_set: Sorted set
         json: JSON
         stream: Stream
     pagination:
@@ -3293,7 +3293,7 @@ document:
       review_plan: Review migration plan
       destructive_ack: "I understand this plan will drop or empty existing data in the target."
       destructive_tag: destructive
-      start_migration: Start Migration
+      start_migration: Start migration
       mode_label:
         create: Create
         existing: Existing
@@ -3589,8 +3589,8 @@ document:
       list: "List"
       up: "Up a level"
     transfer:
-      dialog_title: Save Object As
-      dialog_filter_all_files: All Files
+      dialog_title: Save object as
+      dialog_filter_all_files: All files
       error:
         fallback_dir_failed: "File dialog unavailable and the fallback directory could not be created: %{error}"
       toast:
@@ -3598,7 +3598,7 @@ document:
         opened: "Opened %{name} in the system viewer"
         no_handler: "No system handler could be started for %{name}; it was saved to %{path}"
     upload:
-      dialog_title: Upload Objects
+      dialog_title: Upload objects
       error:
         no_file_picker: No file picker is available on this platform
       toast:
@@ -3738,7 +3738,7 @@ document:
         one: "valid · %{count} line"
         many: "valid · %{count} lines"
       run: Run
-      apply_update: Apply Update
+      apply_update: Apply update
       open_in_editor: Open in Editor
       incomplete_aggregate_rows:
         one: "%{count} aggregate row is incomplete and will be excluded from the query"
@@ -3746,7 +3746,7 @@ document:
   schema_diff:
     action:
       apply: "Apply…"
-      compute_diff: Compute Diff
+      compute_diff: Compute diff
       preview_ddl: Preview DDL
     apply:
       read_only: This connection is read-only. Schema changes are not allowed.
@@ -3812,7 +3812,7 @@ document:
         empty: Connect a second database or connection to compare against.
         no_snapshots: No snapshots captured for this connection yet.
       title: "Schema Diff — %{database}"
-      title_default: Schema Diff
+      title_default: Schema diff
       unsupported_action:
         create: Create table
         drop: Drop table
@@ -4296,7 +4296,7 @@ document:
 document_tree:
   search_placeholder: Search…
   view:
-    tree: Tree View
+    tree: Tree view
     raw_json: Raw JSON
   no_matches: No matches
   document_label: "Document %{index}"
@@ -4322,7 +4322,7 @@ dump_analysis:
     title: "Analyze database dump…"
     filter:
       dumps: Dump files
-      all_files: All Files
+      all_files: All files
   error:
     no_dialog: File picker is unavailable in this environment.
     unsupported_extension: "No registered driver can analyze a “.%{extension}” file."
@@ -4386,10 +4386,10 @@ hooks:
     warn: Warn
     ignore: Ignore
   delete:
-    title: Delete Hook
+    title: Delete hook
     message: 'Are you sure you want to delete hook "%{name}"?'
   delete_unreadable:
-    title: Delete Unreadable Hook Row
+    title: Delete unreadable hook row
     message: 'Permanently delete the unreadable hook row "%{name}"? Its stored data cannot be recovered, but its name becomes reusable afterwards.'
   action:
     delete: Delete
@@ -4418,7 +4418,7 @@ login:
     copy_url: Copy URL
     cancel: Cancel
     close: Close
-    open_auth_profiles: Open Auth Profiles
+    open_auth_profiles: Open auth profiles
   banner:
     connection_failed: Connection failed
     completed: Login completed
@@ -4488,7 +4488,7 @@ modals:
   cell_editor:
     title_column: "Edit %{column} (%{type_name})"
     title_json: Edit JSON
-    title_text: Edit Text
+    title_text: Edit text
   create_dashboard:
     name_label: Dashboard name
     title: New dashboard
@@ -4515,7 +4515,7 @@ modals:
     cancel: Cancel
     confirm: Delete
   document_preview:
-    title: Document Preview
+    title: Document preview
   drop_table:
     title_named: "Drop table %{table}"
     title: Drop table
@@ -4797,15 +4797,15 @@ palette:
     tools: Tools
 scripts:
   dialog:
-    title: Open Script
+    title: Open script
     filter:
-      sql: SQL Files
+      sql: SQL files
       javascript_mongodb: JavaScript (MongoDB)
       redis: Redis
       delimited: CSV / TSV Files
-      parquet: "Parquet Files"
-      spreadsheet: "Spreadsheet Files"
-      all_files: All Files
+      parquet: "Parquet files"
+      spreadsheet: "Spreadsheet files"
+      all_files: All files
   error:
     read_file_failed: "Failed to read file %{path}: %{error}"
 settings:
@@ -4820,7 +4820,7 @@ settings:
     default_connection_name: connection
     close: Close
   discard:
-    title: Discard Unsaved Changes
+    title: Discard unsaved changes
     body: "You have unsaved changes. Discard them and switch to %{section}?"
     confirm: Discard
   editor_panel:
@@ -5039,7 +5039,7 @@ settings:
       label: Use the stable database
       error: Failed to update the shared-database setting
       hint: "Applied on next launch. Shares the stable database (dbflux.db) instead of this nightly build's dbflux-nightly.db."
-    override_value_header: Override Value
+    override_value_header: Override value
     override_field: "Override %{field}"
     placeholder:
       refresh_policy: Refresh policy
@@ -5056,7 +5056,7 @@ settings:
     on_github: on GitHub.
     copyright: "Copyright © 2026 %{author} and contributors."
     license: "Licensed under the %{license} licenses."
-    third_party_licenses: Third-Party Licenses
+    third_party_licenses: Third-party licenses
     lucide: UI icons from Lucide (ISC License)
     simple_icons: Brand icons from Simple Icons (CC0 1.0)
   keybindings:
@@ -5309,39 +5309,39 @@ settings:
       sidebar: Sidebar
       editor: Editor
       results: Results
-      background_tasks: Background Tasks
-      command_palette: Command Palette
-      connection_manager: Connection Manager
+      background_tasks: Background tasks
+      command_palette: Command palette
+      connection_manager: Connection manager
       history_modal: History
-      text_input: Text Input
+      text_input: Text input
       dropdown: Dropdown
-      sql_preview_modal: SQL Preview
-      cell_editor_modal: Cell Editor
-      document_preview_modal: Document Preview
-      context_menu: Context Menu
+      sql_preview_modal: SQL preview
+      cell_editor_modal: Cell editor
+      document_preview_modal: Document preview
+      context_menu: Context menu
       confirm_modal: Confirm
-      form_navigation: Form Navigation
-      context_bar: Context Bar
-      audit: Audit Viewer
-      event_streams_picker: Event Streams Picker
-      schema_viz: Schema Viz
-      document_tree: Document Tree
-      data_table: Data Table
-      input: Text Field
-      modal: Modal Dialog
-      key_value: Key-Value Browser
-      settings: Settings Window
+      form_navigation: Form navigation
+      context_bar: Context bar
+      audit: Audit viewer
+      event_streams_picker: Event streams picker
+      schema_viz: Schema viz
+      document_tree: Document tree
+      data_table: Data table
+      input: Text field
+      modal: Modal dialog
+      key_value: Key-value browser
+      settings: Settings window
       inspector: Inspector
       notifications: Notifications
-      query_builder: "Query Builder"
-      document_builder: "Document Builder"
+      query_builder: "Query builder"
+      document_builder: "Document builder"
       chart: "Chart"
       dashboard: "Dashboard"
-      add_panel_picker: "Add Panel Picker"
-      mcp_approvals: "MCP Approvals"
-      migrate_wizard: "Migrate Wizard"
-      import_wizard: "Import Wizard"
-      vim_normal: "Vim Normal"
+      add_panel_picker: "Add panel picker"
+      mcp_approvals: "MCP approvals"
+      migrate_wizard: "Migrate wizard"
+      import_wizard: "Import wizard"
+      vim_normal: "Vim normal"
     category:
       global: Global
       focus: Focus
@@ -5366,8 +5366,8 @@ settings:
       group:
         hook: "Hook"
       title:
-        edit: Edit Hook
-        new: New Hook
+        edit: Edit hook
+        new: New hook
       id: Hook ID
       kind: Type
       command: Command
@@ -5443,7 +5443,7 @@ settings:
     import: "Import"
     source_label: Source
     leave_blank_hint: Leave blank to keep the current value.
-    auth_profile_label: Auth Profile
+    auth_profile_label: Auth profile
     editor_subtitle: Reusable authentication profile for access and value resolution
     changed_on_disk: Profile Changed on Disk
     reload: Reload
@@ -5472,7 +5472,7 @@ settings:
     login_failed: "Auth-provider login failed for profile '%{name}': %{error}"
     login_cancelled: Login cancelled by user.
     login_url_panel_description: Open this URL in your browser to finish the login. DBFlux will continue automatically once you complete authentication.
-    open_browser: Open Browser
+    open_browser: Open browser
     copy_url: Copy URL
     login_action: "Log in"
     logging_in: "Logging in…"
@@ -5481,7 +5481,7 @@ settings:
     create: Create
     section_title: "Auth profiles"
     section_description: "Reusable sign-ins for secrets, parameters and SSO. Connections reference them by name."
-    delete_dialog_title: Delete Auth Profile
+    delete_dialog_title: Delete auth profile
     delete_dialog:
       body_none: 'Are you sure you want to delete "%{name}"?'
       body_one: 'Are you sure you want to delete "%{name}"? 1 connection using this auth profile will be updated.'
@@ -5501,76 +5501,76 @@ settings:
       inactive: "inactive"
     tool:
       list_connections:
-        name: List Connections
+        name: List connections
         description: Enumerate all configured database connections
       get_connection:
-        name: Get Connection
+        name: Get connection
         description: Retrieve full details of a specific connection
       get_connection_metadata:
-        name: Connection Metadata
+        name: Connection metadata
         description: Fetch driver capabilities and metadata for a connection
       list_databases:
-        name: List Databases
+        name: List databases
         description: List all databases accessible on a connection
       list_schemas:
-        name: List Schemas
+        name: List schemas
         description: List schemas within a database
       list_tables:
-        name: List Tables
+        name: List tables
         description: List tables and collections within a schema
       list_collections:
-        name: List Collections
+        name: List collections
         description: List MongoDB collections or similar document stores
       describe_object:
-        name: Describe Object
+        name: Describe object
         description: Get column/field definitions and indexes for a table or collection
       read_query:
-        name: Read Query
+        name: Read query
         description: Execute a SELECT or equivalent read-only query
       explain_query:
-        name: Explain Query
+        name: Explain query
         description: Show the query execution plan without running it
       preview_mutation:
-        name: Preview Mutation
+        name: Preview mutation
         description: Dry-run a write/delete query and report affected rows
       list_scripts:
-        name: List Scripts
+        name: List scripts
         description: List saved scripts in the scripts directory
       get_script:
-        name: Get Script
+        name: Get script
         description: Retrieve the source of a specific saved script
       create_script:
-        name: Create Script
+        name: Create script
         description: Save a new script to the scripts directory
       update_script:
-        name: Update Script
+        name: Update script
         description: Overwrite an existing saved script
       delete_script:
-        name: Delete Script
+        name: Delete script
         description: Permanently remove a script from the scripts directory
       run_script:
-        name: Run Script
+        name: Run script
         description: Execute a saved Lua/SQL/shell script against a connection
       request_execution:
-        name: Request Execution
+        name: Request execution
         description: Submit a mutation for human approval before it runs
       list_pending_executions:
-        name: List Pending
+        name: List pending
         description: View all executions awaiting approval
       get_pending_execution:
-        name: Get Pending
+        name: Get pending
         description: Retrieve details of a specific pending execution
       wait_for_approval:
         name: Wait for Approval
         description: Wait until a pending execution is approved, rejected or expires
       query_audit_logs:
-        name: Query Audit Logs
+        name: Query audit logs
         description: Search and filter the audit trail
       get_audit_entry:
-        name: Get Audit Entry
+        name: Get audit entry
         description: Retrieve a single audit log entry by ID
       export_audit_logs:
-        name: Export Audit Logs
+        name: Export audit logs
         description: Download audit log entries as a file
     class:
       metadata:
@@ -5604,7 +5604,7 @@ settings:
       scripts: Scripts
       approval: Approval
       audit: Audit
-    trusted_clients_title: Trusted Clients
+    trusted_clients_title: Trusted clients
     trusted_clients_description: Manage AI agent identities allowed to connect via MCP
     trusted_clients_form_description: AI agent identities allowed to connect via MCP
     roles_title: Roles
@@ -5614,9 +5614,9 @@ settings:
     policies_description: "What each role may run through MCP, per execution class: allowed, asked for approval, or denied."
     policies_defaults_hint: "Defaults: Allow for Metadata and Read, Ask for every class that changes data. Ask waits in Approvals; an agent can never approve its own request."
     policies_form_description: "Define which tools a policy covers and whether each execution class is allowed, needs approval, or is denied"
-    new_client: New Trusted Client
-    new_role: New Role
-    new_policy: New Policy
+    new_client: New trusted client
+    new_role: New role
+    new_policy: New policy
     empty:
       clients: No trusted clients configured.
       roles: No roles configured.
@@ -5631,7 +5631,7 @@ settings:
       policies: Policies
       policy_id: Policy ID
       execution_classes: "Execution classes"
-      allowed_tools: Allowed Tools
+      allowed_tools: Allowed tools
       policy_count:
         one: 1 policy
         many: "%{count} policies"
@@ -5670,15 +5670,15 @@ settings:
     warning:
       allow_all_without_approval: "Turns every Ask into Allow for this policy. The agent could run DROP DATABASE without asking."
     action:
-      update_client: Update Client
-      create_client: Create Client
+      update_client: Update client
+      create_client: Create client
       activate: Activate
       deactivate: Deactivate
       delete: Delete
-      update_role: Update Role
-      create_role: Create Role
-      update_policy: Update Policy
-      create_policy: Create Policy
+      update_role: Update role
+      create_role: Create role
+      update_policy: Update policy
+      create_policy: Create policy
       allow_all_without_approval: "Allow all without approval"
       allow_all: "Allow all"
   drivers:
@@ -5703,19 +5703,19 @@ settings:
       saved: Driver settings saved.
       saved_warnings: Driver settings saved with warnings
     capability:
-      multiple_databases: Multiple Databases
+      multiple_databases: Multiple databases
       schemas: Schemas
-      ssh_tunnel: SSH Tunnel
+      ssh_tunnel: SSH tunnel
       ssl_tls: SSL/TLS
       authentication: Authentication
-      query_cancellation: Query Cancellation
-      query_timeout: Query Timeout
+      query_cancellation: Query cancellation
+      query_timeout: Query timeout
       transactions: Transactions
-      prepared_statements: Prepared Statements
+      prepared_statements: Prepared statements
       views: Views
-      foreign_keys: Foreign Keys
+      foreign_keys: Foreign keys
       indexes: Indexes
-      custom_types: Custom Types
+      custom_types: Custom types
       insert: Insert
       update: Update
       delete: Delete
@@ -5724,34 +5724,34 @@ settings:
       filtering: Filtering
       export_csv: Export CSV
       export_json: Export JSON
-      nested_documents: Nested Documents
+      nested_documents: Nested documents
       arrays: Arrays
       aggregation: Aggregation
-      kv_scan: KV Scan
-      kv_get: KV Get
-      kv_set: KV Set
-      kv_delete: KV Delete
-      kv_exists: KV Exists
+      kv_scan: KV scan
+      kv_get: KV get
+      kv_set: KV set
+      kv_delete: KV delete
+      kv_exists: KV exists
       kv_ttl: KV TTL
-      kv_key_types: KV Key Types
-      kv_value_size: KV Value Size
-      kv_rename: KV Rename
-      kv_bulk_get: KV Bulk Get
-      kv_stream_range: KV Stream Range
-      kv_stream_add: KV Stream Add
-      kv_stream_delete: KV Stream Delete
+      kv_key_types: KV key types
+      kv_value_size: KV value size
+      kv_rename: KV rename
+      kv_bulk_get: KV bulk get
+      kv_stream_range: KV stream range
+      kv_stream_add: KV stream add
+      kv_stream_delete: KV stream delete
       pub_sub: Pub/Sub
-      graph_traversal: Graph Traversal
-      edge_properties: Edge Properties
+      graph_traversal: Graph traversal
+      edge_properties: Edge properties
   rpc_services:
     group:
       service: "Service"
     section_title: "RPC services"
     section_description: "External drivers and auth providers DBFlux starts over RPC. Changes apply after a restart."
     empty: No RPC services configured
-    edit_title: Edit RPC Service
-    new_title: New RPC Service
-    delete_dialog_title: Delete Service
+    edit_title: Edit RPC service
+    new_title: New RPC service
+    delete_dialog_title: Delete service
     delete_dialog:
       body: 'Are you sure you want to delete "%{name}"?'
     error:
@@ -5776,8 +5776,8 @@ settings:
       default_command: (default)
     kind:
       driver: Driver
-      auth_provider: Auth Provider
-      secret_provider: Secret Provider
+      auth_provider: Auth provider
+      secret_provider: Secret provider
     action:
       add_variable: "Add variable"
       add_argument: "Add argument"
@@ -5808,7 +5808,7 @@ settings:
       user: "User"
       host_port: "Host and port"
       name: Name
-    delete_dialog_title: Delete SSH Tunnel
+    delete_dialog_title: Delete SSH tunnel
     delete_dialog:
       body: 'Are you sure you want to delete "%{name}"?'
     action:
@@ -5862,12 +5862,12 @@ settings:
       delete: Delete
       update: Update
       create: Create
-    delete_dialog_title: Delete Proxy
+    delete_dialog_title: Delete proxy
     delete_dialog:
       body_none: 'Are you sure you want to delete "%{name}"?'
       body_one: 'Are you sure you want to delete "%{name}"? 1 connection using this proxy will be updated.'
       body_many: 'Are you sure you want to delete "%{name}"? %{count} connections using this proxy will be updated.'
-    discard_dialog_title: Discard Proxy Changes
+    discard_dialog_title: Discard proxy changes
     discard_dialog:
       body: You have unsaved proxy changes. Discard them?
   audit:
@@ -5883,11 +5883,11 @@ settings:
     group:
       status: Status
       enable_disable: Enable/Disable
-      capture_settings: Capture Settings
+      capture_settings: Capture settings
       privacy: Privacy
       retention: Retention
       purge: Purge
-      log_capture: Log Capture
+      log_capture: Log capture
     field:
       enable_global: Enable global audit
       capture_user_actions: Capture user actions
@@ -6006,7 +6006,7 @@ sidebar:
   row:
     actions: "Actions for %{name}"
   header:
-    new_dashboard: "New Dashboard"
+    new_dashboard: "New dashboard"
     add: "Add"
     filter: "Filter"
   failure:
@@ -6019,9 +6019,9 @@ sidebar:
       one: 1 item
       many: "%{count} items"
   dialog:
-    import_script_title: Import Script
+    import_script_title: Import script
     script_files_filter: Script files
-    open_folder_title: Open Folder
+    open_folder_title: Open folder
     add_folder_to_workspace_title: Add Folder to Workspace
   empty:
     connections_title: No connections yet
@@ -6154,7 +6154,7 @@ sidebar:
       failed: "Pipeline failed: %{error}"
       completed: Pipeline completed
       stage:
-        authenticating: "Pipeline: Authenticating (%{provider})"
+        authenticating: "Pipeline: authenticating (%{provider})"
         waiting_for_login: "Pipeline: Waiting for %{provider} login"
         resolving_values: "Pipeline: Resolving values (%{resolved}/%{total})"
         opening_access: "Pipeline: Opening access (%{method})"
@@ -6236,7 +6236,7 @@ sidebar:
       document: Collections (%{count})
       key_value: Keys (%{count})
       time_series: Measurements (%{count})
-      log_stream: Log Groups (%{count})
+      log_stream: Log groups (%{count})
       object_storage: Buckets (%{count})
       secret_store: Stores (%{count})
     folder:
@@ -6245,28 +6245,28 @@ sidebar:
         many: "%{count} empty databases"
       databases: Databases
       buckets: Buckets
-      new_default: New Folder
+      new_default: New folder
       fields: "Fields (%{count})"
       indexes: "Indexes (%{count})"
       indexes_plain: Indexes
-      foreign_keys: "Foreign Keys (%{count})"
-      foreign_keys_plain: Foreign Keys
+      foreign_keys: "Foreign keys (%{count})"
+      foreign_keys_plain: Foreign keys
       routines: "Routines (%{count})"
       routines_plain: Routines
       columns: "Columns (%{count})"
       constraints: "Constraints (%{count})"
-      data_types: "Data Types (%{count})"
-      data_types_plain: Data Types
+      data_types: "Data types (%{count})"
+      data_types_plain: Data types
       views: "Views (%{count})"
       storage: "Storage (%{count})"
       dashboards: Dashboards
-      saved_charts: Saved Charts
-      instance_metrics: Instance Metrics
-      instance_inspectors: Instance Inspectors
+      saved_charts: Saved charts
+      instance_metrics: Instance metrics
+      instance_inspectors: Instance inspectors
       instance: Instance
       metrics: Metrics
     node:
-      instance_overview: Instance Overview
+      instance_overview: Instance overview
       untitled_chart: Untitled chart
     status:
       connecting_inline: "connecting"
@@ -6284,8 +6284,8 @@ sidebar:
         many: "Used by %{count} objects"
       dependent_kind:
         view: View
-        materialized_view: Materialized View
-        foreign_key_child: FK Child
+        materialized_view: Materialized view
+        foreign_key_child: FK child
         trigger: Trigger
     empty:
       buckets: No buckets
@@ -6305,8 +6305,8 @@ sidebar:
     no_matches_hint: "Try another name or connection"
 sql_preview:
   title:
-    sql: SQL Preview
-    query: Query Preview
+    sql: SQL preview
+    query: Query preview
   options:
     label: Options
     fully_qualified: Fully qualified names
@@ -6318,15 +6318,15 @@ sql_preview:
 ssh:
   agent_default: SSH Agent / default
   authentication: Authentication
-  private_key: Private Key
+  private_key: Private key
   password: Password
-  private_key_path: Private Key Path
+  private_key_path: Private key path
   browse: Browse
-  key_passphrase: Key Passphrase
+  key_passphrase: Key passphrase
   save: Save
   passphrase_hint: Leave empty if key has no passphrase
-  ssh_password: SSH Password
-  ssh_server: SSH Server
+  ssh_password: SSH password
+  ssh_server: SSH server
   host: Host
   port: Port
   username: Username
@@ -6334,7 +6334,7 @@ ssh:
   update: Update
   create: Create
   test: Test
-  private_key_with_path: "Private Key (%{path})"
+  private_key_with_path: "Private key (%{path})"
   private_key_hint: "Leave empty to use SSH agent or default keys (~/.ssh/id_rsa)"
   auth_label: Auth
   config_host:
@@ -6490,7 +6490,7 @@ workspace:
     hours_ago: "%{count} h ago"
     yesterday: "yesterday"
     days_ago: "%{count} days ago"
-  background_tasks: Background Tasks
+  background_tasks: Background tasks
   empty_documents: No documents open
   empty_hint: "Open a table from the sidebar, or start with one of these."
   hint:
@@ -6498,8 +6498,8 @@ workspace:
     command_palette: Command palette
     open: Open script from disk
     new_connection: New connection
-  mcp_approvals: MCP Approvals
-  event_streams: Event Streams
+  mcp_approvals: MCP approvals
+  event_streams: Event streams
   action:
     delete: Delete
     drop: Drop

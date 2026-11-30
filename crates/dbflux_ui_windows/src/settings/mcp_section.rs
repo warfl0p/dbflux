@@ -2772,7 +2772,7 @@ mod tests {
         let english = dbflux_i18n::t!("settings.mcp.trusted_clients_title", locale = "en");
         let spanish = dbflux_i18n::t!("settings.mcp.trusted_clients_title", locale = "es");
 
-        assert_eq!(english, "Trusted Clients");
+        assert_eq!(english, "Trusted clients");
         assert_eq!(spanish, "Clientes de confianza");
         assert_ne!(english, spanish);
     }
@@ -2848,7 +2848,7 @@ mod tests {
         let english = dbflux_i18n::t!("settings.mcp.tool.list_connections.name", locale = "en");
         let spanish = dbflux_i18n::t!("settings.mcp.tool.list_connections.name", locale = "es");
 
-        assert_eq!(english, "List Connections");
+        assert_eq!(english, "List connections");
         assert_eq!(spanish, "Listar conexiones");
         assert_ne!(english, spanish);
     }

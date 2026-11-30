@@ -1232,7 +1232,7 @@ mod tests {
     fn ssh_private_key_with_path_embeds_key_path() {
         let message = ssh_private_key_with_path("~/.ssh/id_ed25519");
 
-        assert_eq!(message, "Private Key (~/.ssh/id_ed25519)");
+        assert_eq!(message, "Private key (~/.ssh/id_ed25519)");
     }
 
     #[test]

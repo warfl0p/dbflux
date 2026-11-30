@@ -5206,7 +5206,7 @@ mod tests {
         let en = dbflux_i18n::t!("connection_manager.window_title", locale = "en");
         let es = dbflux_i18n::t!("connection_manager.window_title", locale = "es");
 
-        assert_eq!(en, "Connection Manager");
+        assert_eq!(en, "Connection manager");
         assert_eq!(es, "Administrador de conexiones");
     }
 

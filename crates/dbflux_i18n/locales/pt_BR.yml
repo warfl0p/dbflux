@@ -1027,8 +1027,8 @@ document:
         chart: Gráfico
         table: Tabela
       y_scale:
-        linear: "Y: Linear"
-        log: "Y: Log"
+        linear: "Y: linear"
+        log: "Y: log"
     level:
       debug: Debug
       error: Erro
@@ -1462,8 +1462,8 @@ document:
         empty_hint: "Os snippets pertencem a uma linguagem de consulta e só aparecem nos editores dessa linguagem. Adicione os seus em Configurações › Snippets."
         count_one: "1 snippet"
         count_many: "%{count} snippets"
-        hint_insert: "Enter Inserir"
-        hint_close: "Esc Fechar"
+        hint_insert: "Enter inserir"
+        hint_close: "Esc fechar"
         load_error: "Não foi possível carregar os snippets"
         invalid_body: "O snippet “%{prefix}” tem um corpo inválido e não foi inserido"
     layout:
@@ -1702,7 +1702,7 @@ document:
       position_overlap: A posição se sobrepõe a outro painel
       save_position_failed: "Falha ao salvar a posição do painel: %{message}"
     toolbar:
-      add_panel: + Adicionar painel
+      add_panel: Adicionar painel
       apply: Aplicar
       save_as_editable: Salvar como editável
       save_as_editable_tooltip: Clonar esta visão geral em um novo dashboard editável
@@ -1849,9 +1849,9 @@ document:
         hide: "Ocultar resultados"
         query_history: "Histórico de consultas…"
         step_to_root: "Voltar aos documentos"
-        view_documents: "Mostrar Documentos"
-        view_schema: "Mostrar Schema"
-        view_aggregate: "Mostrar Aggregate"
+        view_documents: "Mostrar documentos"
+        view_schema: "Mostrar schema"
+        view_aggregate: "Mostrar aggregate"
         show_view: "Mostrar %{view}"
         value_format: "Ler o valor como %{format}"
         value_wrap: "Quebrar ou não as linhas do valor"
@@ -1859,10 +1859,10 @@ document:
         value_compact: "Compactar o valor"
         value_revert: "Reverter o valor"
         value_save: "Salvar o valor"
-        view_table_data: "Mostrar Dados"
-        view_table_columns: "Mostrar Colunas"
+        view_table_data: "Mostrar dados"
+        view_table_columns: "Mostrar colunas"
         view_table_partitions: "Mostrar Partições"
-        view_table_properties: "Mostrar Propriedades"
+        view_table_properties: "Mostrar propriedades"
         view_table_statistics: "Mostrar Estatísticas"
         view_table_source: "Mostrar Código-fonte"
         column_picker: "Escolher colunas"
@@ -3220,7 +3220,7 @@ document:
         hash: Hash
         list: List
         set: Set
-        sorted_set: Sorted Set
+        sorted_set: Sorted set
         json: JSON
         stream: Stream
     pagination:
@@ -4953,7 +4953,7 @@ settings:
       label: "Escrever o alias com AS"
       hint: "Insere access_control AS ac em vez de access_control ac."
     vim_leader:
-      label: "Tecla Leader"
+      label: "Tecla leader"
       hint: "Inicia as sequências Leader do Vim nos modos Normal e Visual, como Leader e depois a para as ações do painel. Aplicado aos editores abertos ao salvar."
       option:
         space: "Espaço"
@@ -5317,7 +5317,7 @@ settings:
       context_bar: Barra de contexto
       audit: Visualizador de auditoria
       event_streams_picker: Seletor de fluxos de eventos
-      schema_viz: Schema Viz
+      schema_viz: Schema viz
       document_tree: Árvore de documentos
       data_table: Tabela de dados
       input: Campo de texto
@@ -5334,7 +5334,7 @@ settings:
       mcp_approvals: "Aprovações do MCP"
       migrate_wizard: "Assistente de migração"
       import_wizard: "Assistente de importação"
-      vim_normal: "Vim Normal"
+      vim_normal: "Vim normal"
     category:
       global: Global
       focus: Foco
@@ -5704,7 +5704,7 @@ settings:
       query_cancellation: Cancelamento de consultas
       query_timeout: Timeout de consultas
       transactions: Transações
-      prepared_statements: Prepared Statements
+      prepared_statements: Prepared statements
       views: Views
       foreign_keys: Chaves estrangeiras
       indexes: Índices
@@ -5720,19 +5720,19 @@ settings:
       nested_documents: Documentos aninhados
       arrays: Arrays
       aggregation: Agregação
-      kv_scan: KV Scan
-      kv_get: KV Get
-      kv_set: KV Set
-      kv_delete: KV Delete
-      kv_exists: KV Exists
+      kv_scan: KV scan
+      kv_get: KV get
+      kv_set: KV set
+      kv_delete: KV delete
+      kv_exists: KV exists
       kv_ttl: KV TTL
       kv_key_types: Tipos de chave KV
       kv_value_size: Tamanho do valor KV
-      kv_rename: KV Rename
-      kv_bulk_get: KV Bulk Get
-      kv_stream_range: KV Stream Range
-      kv_stream_add: KV Stream Add
-      kv_stream_delete: KV Stream Delete
+      kv_rename: KV rename
+      kv_bulk_get: KV bulk get
+      kv_stream_range: KV stream range
+      kv_stream_add: KV stream add
+      kv_stream_delete: KV stream delete
       pub_sub: Pub/Sub
       graph_traversal: Travessia de grafo
       edge_properties: Propriedades de arestas

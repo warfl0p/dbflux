@@ -1705,7 +1705,7 @@ document:
       position_overlap: 位置与其他面板重叠
       save_position_failed: "保存面板位置失败：%{message}"
     toolbar:
-      add_panel: + 添加面板
+      add_panel: 添加面板
       apply: 应用
       save_as_editable: 另存为可编辑
       save_as_editable_tooltip: 将此概览克隆为新的可编辑仪表盘

@@ -237,14 +237,37 @@ flowchart TB
 - **Status bar**, as VS Code's: 24 px, items side by side with no fill at rest
   and the hover wash when clickable, in the interface font. Only the connection
   item keeps a tone wash, so a production connection still stands out.
-- **Results**: Refresh and the pane buttons sit in the result toolbar; the
-  result tab row only appears with more than one result. Refresh and Export
-  are ghost buttons. A two-button switch puts the results below or beside the
-  editor, as DBeaver's layout toggle; the choice is one setting for every
-  query editor. The grid has a 30 px header and 27 px rows; the view row
-  above it is 32 px and the footer under it 30 px.
+- **Results**: a query result has one 30 px bar above the grid: the row
+  count, time and read-only note as plain text, the view switch, the search
+  field, Export, Refresh, the below/beside switch and maximize. Table and
+  collection documents keep that bar as their footer. The result tab row
+  only appears with more than one result, its tabs as chips on the raised
+  fill. A two-button switch puts the results below or beside the editor, as
+  DBeaver's layout toggle; the choice is one setting for every query
+  editor. The grid has a 30 px header in the interface font, muted, with
+  the column type after the name only when it fits and a sort arrow only on
+  the sorted column (on hover otherwise); 27 px rows; numbers
+  right-aligned; NULL muted italic.
+- **Editor top row**: breadcrumb pickers, the environment tag, the plain
+  "Saved" / "Unsaved" state (the path in its tooltip), then Run with its
+  label and keycap, Explain, History and More. No production banner row:
+  the tag marks production and dangerous statements still ask first.
 - **Menus** (context menus, add menus, dropdown lists): 26 px rows, 4 px
-  vertical padding, 8 px between icon, label and shortcut.
+  vertical padding, text only (a full-color logo keeps its slot, action
+  glyphs are not drawn), the highlighted row on the neutral selected wash,
+  the header caption in the interface font, danger rows in red.
+- **Floating surfaces** (toasts, modals): the panel fill with a line edge,
+  no colored stripe or edge. A toast leads with a tone dot; a plain dialog
+  has no header icon, a danger dialog a red one and a red primary button.
+- **Status markers** are 7 px round dots everywhere; the loading indicator
+  is the turning loader glyph in the muted color.
+- **Lists in documents and dialogs** (audit, key-value, tasks, SSO):
+  the neutral selected wash, never an accent bar.
+- **Builder rails**: sections are muted headings with no icon or card edge;
+  SQL keyword headings stay uppercase.
+- **Windows**: the settings section and the connection manager sit on the
+  card, their navigation on the ground; wizard steps are round badges in
+  neutral colors.
 - **Settings**: the navigation is a VS Code list: 26 px rows, the neutral
   selected wash and strong text on the active section, no accent bar or
   accent icon.
@@ -322,6 +345,8 @@ ghost.
 - Don't uppercase labels or titles, and don't use Archivo, extra-bold or
   tracked labels.
 - Don't use emoji, or the upstream purple mark, in the interface.
+- Don't write Title Case labels in the locale files: sentence case, except
+  product names (Parameter Store, Secrets Manager) and macOS menu items.
 - Don't introduce a new palette, accent or named theme unasked.
 - Don't change the syntax highlighting colors (`SyntaxColors::dark()` /
   `light()` in `crates/bolt/src/tokens.rs`, the keyword color from the

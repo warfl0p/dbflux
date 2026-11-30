@@ -220,7 +220,7 @@ impl DatabaseCategory {
             DatabaseCategory::Document => "Collections",
             DatabaseCategory::KeyValue => "Keys",
             DatabaseCategory::TimeSeries => "Measurements",
-            DatabaseCategory::LogStream => "Log Groups",
+            DatabaseCategory::LogStream => "Log groups",
             DatabaseCategory::ObjectStorage => "Buckets",
             DatabaseCategory::SecretStore => "Stores",
             DatabaseCategory::ReservedGraph | DatabaseCategory::ReservedWideColumn => "Objects",

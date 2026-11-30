@@ -1549,7 +1549,7 @@ mod tests {
             dbflux_i18n::t!("settings.rpc_services.kind.auth_provider", locale = "es");
 
         assert_eq!(driver_en, "Driver");
-        assert_eq!(auth_provider_en, "Auth Provider");
+        assert_eq!(auth_provider_en, "Auth provider");
         assert_eq!(driver_es, "Driver");
         assert_eq!(auth_provider_es, "Proveedor de autenticación");
         assert_ne!(auth_provider_en, auth_provider_es);

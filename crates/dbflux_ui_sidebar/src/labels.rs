@@ -581,12 +581,12 @@ pub(crate) fn reveal_failed_label(error: &str) -> String {
     dbflux_i18n::t!("sidebar.toast.reveal_failed", error = error)
 }
 
-/// Translated title for the rfd "Import Script" file picker dialog.
+/// Translated title for the rfd "Import script" file picker dialog.
 pub(crate) fn import_script_dialog_title() -> String {
     dbflux_i18n::t!("sidebar.dialog.import_script_title")
 }
 
-/// Translated filter label for the rfd "Import Script" file picker dialog.
+/// Translated filter label for the rfd "Import script" file picker dialog.
 pub(crate) fn script_files_filter_label() -> String {
     dbflux_i18n::t!("sidebar.dialog.script_files_filter")
 }
@@ -1972,7 +1972,7 @@ mod tests {
         let english = dbflux_i18n::t!(key, locale = "en");
         let spanish = dbflux_i18n::t!(key, locale = "es");
 
-        assert_eq!(english, "New Folder");
+        assert_eq!(english, "New folder");
         assert_ne!(spanish, format!("es.{key}"));
         assert_ne!(english, spanish);
     }

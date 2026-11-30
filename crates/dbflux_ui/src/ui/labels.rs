@@ -355,12 +355,12 @@ pub(crate) fn charts_instance_overview_create_editable_failed_message(
     )
 }
 
-/// Formats the "Connection Manager" window title.
+/// Formats the "Connection manager" window title.
 pub(crate) fn connections_manager_window_title() -> String {
     dbflux_i18n::t!("connections.window.manager_title")
 }
 
-/// Formats the "Edit Connection" window title.
+/// Formats the "Edit connection" window title.
 pub(crate) fn connections_edit_window_title() -> String {
     dbflux_i18n::t!("connections.window.edit_title")
 }
@@ -385,7 +385,7 @@ pub(crate) fn connections_refresh_schema_failed_message(error: impl std::fmt::Di
     dbflux_i18n::t!("connections.error.refresh_schema_failed", error = error)
 }
 
-/// Formats the "Open Script" file dialog title.
+/// Formats the "Open script" file dialog title.
 pub(crate) fn scripts_open_dialog_title() -> String {
     dbflux_i18n::t!("scripts.dialog.title")
 }
@@ -415,7 +415,7 @@ pub(crate) fn scripts_filter_spreadsheet_label() -> String {
     dbflux_i18n::t!("scripts.dialog.filter.spreadsheet")
 }
 
-/// Formats the "All Files" file-dialog filter label.
+/// Formats the "All files" file-dialog filter label.
 pub(crate) fn scripts_filter_all_files_label() -> String {
     dbflux_i18n::t!("scripts.dialog.filter.all_files")
 }
@@ -442,7 +442,7 @@ pub(crate) fn dump_analysis_filter_dumps_label() -> String {
     dbflux_i18n::t!("dump_analysis.dialog.filter.dumps")
 }
 
-/// Formats the "All Files" file-dialog filter label for the dump-analysis dialog.
+/// Formats the "All files" file-dialog filter label for the dump-analysis dialog.
 pub(crate) fn dump_analysis_filter_all_files_label() -> String {
     dbflux_i18n::t!("dump_analysis.dialog.filter.all_files")
 }
@@ -700,7 +700,7 @@ mod tests {
         let english = dbflux_i18n::t!("workspace.background_tasks", locale = "en");
         let spanish = dbflux_i18n::t!("workspace.background_tasks", locale = "es");
 
-        assert_eq!(english, "Background Tasks");
+        assert_eq!(english, "Background tasks");
         assert_eq!(spanish, "Tareas en segundo plano");
         assert_ne!(english, spanish);
     }
@@ -989,8 +989,8 @@ mod tests {
 
     #[test]
     fn charts_instance_overview_editable_name_embeds_source_title() {
-        let name = charts_instance_overview_editable_name("Instance Overview");
-        assert!(name.contains("Instance Overview"));
+        let name = charts_instance_overview_editable_name("Instance overview");
+        assert!(name.contains("Instance overview"));
     }
 
     #[test]

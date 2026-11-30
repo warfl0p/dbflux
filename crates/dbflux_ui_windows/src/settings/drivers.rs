@@ -1400,7 +1400,7 @@ mod tests {
         let english = dbflux_i18n::t!("settings.drivers.capability.ssh_tunnel", locale = "en");
         let spanish = dbflux_i18n::t!("settings.drivers.capability.ssh_tunnel", locale = "es");
 
-        assert_eq!(english, "SSH Tunnel");
+        assert_eq!(english, "SSH tunnel");
         assert_eq!(spanish, "Túnel SSH");
         assert_ne!(english, spanish);
     }

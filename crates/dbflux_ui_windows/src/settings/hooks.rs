@@ -2637,7 +2637,7 @@ mod tests {
         let english = dbflux_i18n::t!("settings.hooks.form.title.edit", locale = "en");
         let spanish = dbflux_i18n::t!("settings.hooks.form.title.edit", locale = "es");
 
-        assert_eq!(english, "Edit Hook");
+        assert_eq!(english, "Edit hook");
         assert_ne!(english, spanish);
     }
 }

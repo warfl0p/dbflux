@@ -1562,7 +1562,7 @@ mod driver_settings_and_mcp_governance_i18n_tests {
     fn connection_manager_driver_settings_title_exact_english_value() {
         let en = dbflux_i18n::t!("connection_manager.driver_settings_title", locale = "en");
 
-        assert_eq!(en, "Driver Settings");
+        assert_eq!(en, "Driver settings");
     }
 }
 // primitive itself.

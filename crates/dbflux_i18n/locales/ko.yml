@@ -1705,7 +1705,7 @@ document:
       position_overlap: "위치가 다른 패널과 겹칩니다"
       save_position_failed: "패널 위치를 저장하지 못했습니다: %{message}"
     toolbar:
-      add_panel: "+ 패널 추가"
+      add_panel: "패널 추가"
       apply: 적용
       save_as_editable: 편집 가능으로 저장
       save_as_editable_tooltip: "이 개요를 복제해 편집 가능한 새 대시보드로 만듭니다"

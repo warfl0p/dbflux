@@ -3750,7 +3750,7 @@ mod tests {
         let en = dbflux_i18n::t!("document.schema_diff.action.compute_diff", locale = "en");
         let es = dbflux_i18n::t!("document.schema_diff.action.compute_diff", locale = "es");
 
-        assert_eq!(en, "Compute Diff");
+        assert_eq!(en, "Compute diff");
         assert_ne!(en, es);
     }
 
