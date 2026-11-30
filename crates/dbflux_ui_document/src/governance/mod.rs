@@ -472,18 +472,7 @@ impl McpApprovalsView {
             .border_b_1()
             .border_color(theme.table_row_border)
             .cursor_pointer()
-            .when(is_selected, |row| {
-                row.bg(tint.opacity(ApprovalsMetrics::SELECTED_ALPHA))
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top_0()
-                            .bottom_0()
-                            .w(TreeMetrics::SELECTION_BAR)
-                            .bg(tint),
-                    )
-            })
+            .when(is_selected, |row| row.bg(theme.list_active))
             .when(!is_selected, |row| row.hover(move |row| row.bg(hover)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.load_detail(&entry_id, cx);

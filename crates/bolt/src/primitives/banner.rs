@@ -25,7 +25,7 @@ pub enum BannerVariant {
 }
 
 impl BannerVariant {
-    /// Stripe and icon color.
+    /// Icon color.
     fn accent(self, cx: &App) -> Hsla {
         let banners = SemBannerColors::for_current(cx);
         match self {
@@ -44,9 +44,9 @@ impl BannerVariant {
 /// whatever `default_icon` the product supplies, and a caller-provided
 /// `with_icon` element replaces it. Without either, no leading icon renders.
 ///
-/// The field is the variant color at `Feedback::BANNER_FILL_ALPHA` with a
-/// `Feedback::BANNER_STRIPE` stripe on the left edge, on an 8 px chamfer. Text
-/// stays in the body color; only the stripe and icon carry the variant.
+/// The field is the raised fill, or the danger color at
+/// `Feedback::BANNER_FILL_ALPHA` for a danger banner, with no edge stripe.
+/// Text stays in the body color; only the icon carries the variant.
 #[derive(IntoElement)]
 pub struct BannerBlock {
     variant: BannerVariant,
@@ -144,7 +144,12 @@ impl RenderOnce for BannerBlock {
         let theme = cx.theme();
         let text_color = theme.foreground;
         let title_color = ChromeColors::strong(theme);
-        let field = accent.opacity(Feedback::BANNER_FILL_ALPHA);
+        // Only a danger banner keeps a tone wash; the others sit on the raised
+        // fill and let the icon carry the tone.
+        let field = match self.variant {
+            BannerVariant::Danger => accent.opacity(Feedback::BANNER_FILL_ALPHA),
+            _ => theme.secondary,
+        };
         let pre_field = theme.background;
 
         let is_multiline = self.body.is_some() || self.pre_block.is_some();
@@ -217,11 +222,7 @@ impl RenderOnce for BannerBlock {
             .gap(Feedback::BANNER_GAP)
             .py(Feedback::BANNER_PADDING_Y)
             .px(Feedback::BANNER_PADDING_X)
-            .child(
-                Chamfer::new(ChamferCut::INPUT)
-                    .fill(field)
-                    .left_edge(accent, Feedback::BANNER_STRIPE),
-            )
+            .child(Chamfer::new(ChamferCut::INPUT).fill(field))
             .when_some(leading_icon, |el, icon| {
                 el.child(div().flex_shrink_0().flex().items_center().child(icon))
             })

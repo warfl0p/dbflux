@@ -570,7 +570,6 @@ impl SecretStoreDocument {
 
         ListRow::new(id)
             .selected(selected)
-            .selection_bar(true)
             .build(cx)
             .flex()
             .flex_shrink_0()

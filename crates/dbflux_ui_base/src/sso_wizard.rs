@@ -400,23 +400,13 @@ fn discovered_row(
         .border_b_1()
         .border_color(theme.table_row_border)
         .cursor_pointer()
-        .when(selected, |row| {
-            row.bg(tint.opacity(PaletteMetrics::SELECTED_ALPHA)).child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .bottom_0()
-                    .w(PaletteMetrics::SELECTION_BAR)
-                    .bg(tint),
-            )
-        })
+        .when(selected, |row| row.bg(theme.list_active))
         .when(!selected, |row| row.hover(|row| row.bg(theme.list_hover)))
         .child(
             Icon::new(icon)
                 .size(ModalMetrics::LIST_ICON)
                 .color(if selected {
-                    tint
+                    ChromeColors::strong(theme)
                 } else {
                     theme.muted_foreground
                 }),

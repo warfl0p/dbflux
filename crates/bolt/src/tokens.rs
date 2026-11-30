@@ -149,8 +149,6 @@ impl ModalMetrics {
     pub const ICON: Rems = ui(16.0);
     /// Close icon at the end of the header.
     pub const CLOSE_ICON: Rems = ui(13.0);
-    /// Thickness of the danger edge along the top of the header.
-    pub const DANGER_EDGE: Pixels = px(2.0);
     /// Smallest height of the body area, padding included.
     pub const BODY_MIN_HEIGHT: Pixels = px(96.0);
     /// Default width.
@@ -232,13 +230,13 @@ impl TabMetrics {
     /// Gap between neighbouring tabs of a result bar.
     pub const BAR_GAP: Pixels = px(2.0);
     /// Height of the result tab bar.
-    pub const RESULT_BAR_HEIGHT: Rems = ui(40.0);
+    pub const RESULT_BAR_HEIGHT: Rems = ui(34.0);
     /// Horizontal padding of the result tab bar.
     pub const RESULT_BAR_PADDING_X: Pixels = px(10.0);
     /// Height of one result tab.
-    pub const RESULT_TAB_HEIGHT: Rems = ui(34.0);
+    pub const RESULT_TAB_HEIGHT: Rems = ui(24.0);
     /// Horizontal padding of a result tab.
-    pub const RESULT_TAB_PADDING_X: Pixels = px(12.0);
+    pub const RESULT_TAB_PADDING_X: Pixels = px(8.0);
     /// Gap inside a result or inline tab.
     pub const RESULT_TAB_GAP: Pixels = px(8.0);
     /// Size of the row count and statement range of a result tab.
@@ -926,9 +924,8 @@ impl Feedback {
     /// Environment tag padding: 1 px vertical, 6 px horizontal.
     pub const ENV_TAG_PADDING_Y: Pixels = px(1.0);
     pub const ENV_TAG_PADDING_X: Pixels = px(6.0);
-    /// Environment tag label size (10 px, bold, 0.08 em tracking).
-    pub const ENV_TAG_FONT: Rems = ui(10.0);
-    pub const ENV_TAG_TRACKING_EM: f32 = 0.08;
+    /// Environment tag label size (11 px, 600, sentence case).
+    pub const ENV_TAG_FONT: Rems = ui(11.0);
     /// Opacity of the kind color behind an environment tag.
     pub const ENV_TAG_FILL_ALPHA: f32 = 0.16;
 
@@ -946,8 +943,6 @@ impl Feedback {
     pub const BANNER_GAP: Pixels = px(10.0);
     /// Banner icon size (15 px).
     pub const BANNER_ICON: Rems = ui(15.0);
-    /// Banner edge stripe width (3 px).
-    pub const BANNER_STRIPE: Pixels = px(3.0);
     /// Opacity of the kind color on the banner field.
     pub const BANNER_FILL_ALPHA: f32 = 0.08;
 
@@ -964,8 +959,6 @@ impl Feedback {
     /// Toast kind icon (16 px) and close icon (12 px).
     pub const TOAST_ICON: Rems = ui(16.0);
     pub const TOAST_CLOSE_ICON: Rems = ui(12.0);
-    /// Toast edge stripe width (4 px).
-    pub const TOAST_STRIPE: Pixels = px(4.0);
     /// Toast body text (12.5 px) and timestamp / percentage (11 px, mono).
     pub const TOAST_BODY_FONT: Rems = ui(12.5);
     pub const TOAST_META_FONT: Rems = ui(11.0);

@@ -506,7 +506,6 @@ impl ObjectBrowserDocument {
 
         ListRow::new(row_id)
             .selected(selected)
-            .selection_bar(true)
             .build(cx)
             // `uniform_list` sizes each item from its own content instead of
             // stretching it like a flex column child, so the row needs an

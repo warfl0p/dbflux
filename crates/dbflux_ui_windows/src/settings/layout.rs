@@ -355,7 +355,6 @@ pub(super) fn master_list_row(
 
     ListRow::new(id)
         .selected(selected)
-        .selection_bar(true)
         .focused(focused && !selected)
         .build(cx)
         .flex()

@@ -752,7 +752,6 @@ impl DriversSection {
                     entry.driver_key
                 )))
                 .selected(selected)
-                .selection_bar(true)
                 .focused(focused && !selected)
                 .build(cx)
                 .flex()

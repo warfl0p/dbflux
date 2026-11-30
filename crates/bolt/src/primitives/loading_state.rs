@@ -1,14 +1,13 @@
 //! `LoadingState<T>` — generic primitive for representing async fetch state,
-//! and `Spinner`, the bolt-shaped loading indicator.
+//! and `Spinner`, the turning loader glyph.
 
 use gpui::prelude::*;
-use gpui::{
-    App, Bounds, ContentMask, ElementId, Hsla, IntoElement, PathBuilder, Pixels, Role,
-    SharedString, Window, canvas, div, point, px, relative, size,
-};
+use gpui::{App, ElementId, IntoElement, Role, SharedString, Window, div, relative};
 
 use gpui_component::ActiveTheme;
 
+use crate::icon::IconSource;
+use crate::primitives::Icon;
 use crate::selector::id_selector;
 use crate::tokens::{Anim, ChromeColors, Feedback, Radii};
 
@@ -58,26 +57,11 @@ impl<T> LoadingState<T> {
 /// Number of animation frames in one strike of the bolt.
 const SPINNER_FRAMES: usize = 8;
 
-/// Outline of the brand bolt in its 12 x 14 view box
-/// (`M7.5 0 1 8h4l-1 6 7-8.5H7L7.5 0Z`).
-const BOLT_POINTS: [(f32, f32); 6] = [
-    (7.5, 0.0),
-    (1.0, 8.0),
-    (5.0, 8.0),
-    (4.0, 14.0),
-    (11.0, 5.5),
-    (7.0, 5.5),
-];
-const BOLT_VIEW_WIDTH: f32 = 12.0;
-const BOLT_VIEW_HEIGHT: f32 = 14.0;
-
-/// Bolt-shaped loading indicator.
+/// Loading indicator: the loader glyph in the muted color, turning.
 ///
-/// The bolt sits as a faint tint outline and fills with the tint from top to
-/// bottom, one step per frame, like a strike. Callers advance `frame` every
-/// [`Spinner::INTERVAL_MS`] ms with [`Spinner::next_frame`] and call
-/// `cx.notify()`. When the app asks for reduced motion the bolt is drawn
-/// fully charged and does not move.
+/// Upstream drew the brand bolt filling with the accent; this fork shows a
+/// plain turning arc, as on the approved boards. `frame` is kept so callers
+/// that drive a timer still compile; the glyph turns on its own.
 #[derive(IntoElement)]
 pub struct Spinner {
     frame: usize,
@@ -97,22 +81,13 @@ impl Spinner {
     }
 
     pub const INTERVAL_MS: u64 = Anim::PULSE_INTERVAL_MS;
-
-    /// Share of the bolt height that is charged at `frame`, from the top.
-    fn charged_fraction(frame: usize) -> f32 {
-        (frame % SPINNER_FRAMES + 1) as f32 / SPINNER_FRAMES as f32
-    }
 }
+
+const LOADER_GLYPH: &str = "icons/ui/loader.svg";
 
 impl RenderOnce for Spinner {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tint = ChromeColors::tint(cx.theme());
-        let track = tint.opacity(Feedback::SPINNER_TRACK_ALPHA);
-        let charged = if cx.reduce_motion() {
-            1.0
-        } else {
-            Self::charged_fraction(self.frame)
-        };
+        let _frame = self.frame;
 
         div()
             .flex()
@@ -121,54 +96,10 @@ impl RenderOnce for Spinner {
             .justify_center()
             .size(Feedback::SPINNER_BOX)
             .child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, _, window, _| {
-                        paint_bolt(bounds, track, window);
-
-                        let charged_bounds = Bounds::new(
-                            bounds.origin,
-                            size(bounds.size.width, bounds.size.height * charged),
-                        );
-                        window.with_content_mask(
-                            Some(ContentMask {
-                                bounds: charged_bounds,
-                            }),
-                            |window| paint_bolt(bounds, tint, window),
-                        );
-                    },
-                )
-                .w(Feedback::SPINNER_BOLT_WIDTH)
-                .h(Feedback::SPINNER_BOLT_HEIGHT),
+                Icon::new(IconSource::Svg(LOADER_GLYPH.into()))
+                    .size(Feedback::SPINNER_BOX)
+                    .color(cx.theme().muted_foreground),
             )
-    }
-}
-
-/// Fills the bolt scaled from its view box into `bounds`.
-fn paint_bolt(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
-    let scale_x = f32::from(bounds.size.width) / BOLT_VIEW_WIDTH;
-    let scale_y = f32::from(bounds.size.height) / BOLT_VIEW_HEIGHT;
-    let to_bounds = |(x, y): (f32, f32)| {
-        point(
-            bounds.origin.x + px(x * scale_x),
-            bounds.origin.y + px(y * scale_y),
-        )
-    };
-
-    let mut builder = PathBuilder::fill();
-    let mut points = BOLT_POINTS.into_iter().map(to_bounds);
-
-    if let Some(first) = points.next() {
-        builder.move_to(first);
-    }
-    for next in points {
-        builder.line_to(next);
-    }
-    builder.close();
-
-    match builder.build() {
-        Ok(path) => window.paint_path(path, color),
-        Err(error) => log::warn!("Failed to build spinner bolt path: {error}"),
     }
 }
 
@@ -290,18 +221,6 @@ mod tests {
         assert_eq!(Spinner::next_frame(0), 1);
         assert_eq!(Spinner::next_frame(SPINNER_FRAMES - 2), SPINNER_FRAMES - 1);
         assert_eq!(Spinner::next_frame(SPINNER_FRAMES - 1), 0);
-    }
-
-    #[test]
-    fn spinner_charges_the_bolt_from_top_to_full() {
-        use super::{SPINNER_FRAMES, Spinner};
-
-        let fractions: Vec<f32> = (0..SPINNER_FRAMES).map(Spinner::charged_fraction).collect();
-
-        assert!(fractions.windows(2).all(|pair| pair[0] < pair[1]));
-        assert!(fractions[0] > 0.0);
-        assert_eq!(fractions[SPINNER_FRAMES - 1], 1.0);
-        assert_eq!(Spinner::new(SPINNER_FRAMES + 3).frame, 3);
     }
 
     // --- Progress ------------------------------------------------------------

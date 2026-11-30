@@ -213,7 +213,6 @@ impl TreeNavRow {
         ListRow::new(ElementId::Name(self.id.clone()))
             .selected(self.selected)
             .focused(self.focused)
-            .selection_bar(true)
             .build(cx)
             .role(Role::Label)
             .aria_label(self.label.clone())

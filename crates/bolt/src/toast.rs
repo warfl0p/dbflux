@@ -23,7 +23,7 @@ use gpui_component::IconName;
 use crate::controls::Button;
 use crate::fonts;
 use crate::icon::IconSource;
-use crate::primitives::{Chamfer, Icon};
+use crate::primitives::{Chamfer, Icon, status_diamond};
 use crate::semantic::BannerColors;
 use crate::strings;
 use crate::tokens::{ChamferCut, ChromeColors, Feedback, FontSizes, Spacing};
@@ -809,7 +809,8 @@ impl ToastHost {
         let icon = toast.kind.icon(has_progress, &icons);
 
         let theme = cx.theme();
-        let card_fill = theme.secondary;
+        let card_fill = theme.popover;
+        let card_edge = theme.input;
         let well = theme.background;
         let strong = ChromeColors::strong(theme);
         let body_color = theme.foreground;
@@ -862,11 +863,13 @@ impl ToastHost {
             .flex_row()
             .items_center()
             .gap(Feedback::TOAST_TITLE_GAP)
-            .child(
-                gpui::div()
-                    .flex_shrink_0()
-                    .child(Icon::new(icon).size(Feedback::TOAST_ICON).color(accent)),
-            )
+            .child(gpui::div().flex_shrink_0().map(|marker| {
+                if has_progress {
+                    marker.child(Icon::new(icon).size(Feedback::TOAST_ICON).color(accent))
+                } else {
+                    marker.child(status_diamond(accent, Feedback::STATUS_DIAMOND))
+                }
+            }))
             .child(title_block)
             .when_some(toast.meta_right.clone(), |el, meta| {
                 el.child(
@@ -904,7 +907,7 @@ impl ToastHost {
             .child(
                 Chamfer::new(ChamferCut::OVERLAY)
                     .fill(card_fill)
-                    .left_edge(accent, Feedback::TOAST_STRIPE),
+                    .border(card_edge),
             )
             .child(title_row);
 
@@ -1032,9 +1035,9 @@ impl ToastHost {
     /// Its label expands the stack; its close button dismisses them together.
     fn render_hidden_summary(&self, hidden: usize, cx: &Context<Self>) -> gpui::AnyElement {
         let theme = cx.theme();
-        let card_fill = theme.secondary;
+        let card_fill = theme.popover;
+        let card_edge = theme.input;
         let strong = ChromeColors::strong(theme);
-        let muted = theme.muted_foreground;
         let icons = ToastIcons::current(cx);
 
         let label = strings::text_with(
@@ -1068,7 +1071,7 @@ impl ToastHost {
             .child(
                 Chamfer::new(ChamferCut::OVERLAY)
                     .fill(card_fill)
-                    .left_edge(muted, Feedback::TOAST_STRIPE),
+                    .border(card_edge),
             )
             .child(
                 gpui::div()

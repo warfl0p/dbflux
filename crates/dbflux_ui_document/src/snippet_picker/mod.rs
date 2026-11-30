@@ -192,7 +192,6 @@ impl SnippetPicker {
 
         let row = ListRow::new(("snippet-picker-row", position))
             .selected(position == self.selected)
-            .selection_bar(true)
             .build(cx)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.select(position, cx);

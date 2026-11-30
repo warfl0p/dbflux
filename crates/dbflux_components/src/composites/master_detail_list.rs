@@ -126,7 +126,6 @@ where
 
     ListRow::new(row_id.clone())
         .selected(item.selected)
-        .selection_bar(true)
         .focused(item.focused && !item.selected)
         .build(cx)
         .debug_selector(move || row_id.to_string())

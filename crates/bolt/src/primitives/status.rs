@@ -1,12 +1,9 @@
-//! `StatusIndicator` — a status diamond with an optional label and latency.
+//! `StatusIndicator` — a round status dot with an optional label and latency.
 
 use std::time::Duration;
 
 use gpui::prelude::*;
-use gpui::{
-    AbsoluteLength, App, Bounds, Hsla, PathBuilder, Pixels, Rems, SharedString, Window, canvas,
-    div, point,
-};
+use gpui::{AbsoluteLength, App, Hsla, Rems, SharedString, Window, div};
 use gpui_component::ActiveTheme;
 
 use crate::tokens::{ChromeColors, Feedback};
@@ -47,7 +44,7 @@ pub fn format_latency(latency: Duration) -> SharedString {
     }
 }
 
-/// Stateless status indicator: a 7 px diamond in the state color, followed by
+/// Stateless status indicator: a 7 px round dot in the state color, followed by
 /// an optional label and latency in the same color. Text size is inherited
 /// from the parent.
 #[derive(IntoElement)]
@@ -92,13 +89,7 @@ impl RenderOnce for StatusIndicator {
         let color = self.status.color(cx.theme());
         let latency = self.latency.map(format_latency);
 
-        let diamond = div().flex_shrink_0().size(self.diamond_size).child(
-            canvas(
-                |_, _, _| {},
-                move |bounds, _, window, _| paint_diamond(bounds, color, window),
-            )
-            .size_full(),
-        );
+        let diamond = status_dot(color, self.diamond_size);
 
         div()
             .flex()
@@ -112,35 +103,19 @@ impl RenderOnce for StatusIndicator {
     }
 }
 
-/// A bare diamond of `size` in `color`, for markers that carry a color
-/// outside the [`Status`] set (environment chips).
+/// A bare status marker of `size` in `color`, for markers that carry a color
+/// outside the [`Status`] set (environment chips). The name is upstream's; in
+/// this fork every status marker is a round dot.
 pub fn status_diamond(color: Hsla, size: impl Into<AbsoluteLength>) -> impl IntoElement {
-    let size: AbsoluteLength = size.into();
-
-    div().flex_shrink_0().size(size).child(
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| paint_diamond(bounds, color, window),
-        )
-        .size_full(),
-    )
+    status_dot(color, size)
 }
 
-/// Fills a diamond inscribed in `bounds` (its corners touch the edge midpoints).
-fn paint_diamond(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
-    let center = bounds.center();
-
-    let mut builder = PathBuilder::fill();
-    builder.move_to(point(center.x, bounds.top()));
-    builder.line_to(point(bounds.right(), center.y));
-    builder.line_to(point(center.x, bounds.bottom()));
-    builder.line_to(point(bounds.left(), center.y));
-    builder.close();
-
-    match builder.build() {
-        Ok(path) => window.paint_path(path, color),
-        Err(error) => log::warn!("Failed to build status diamond path: {error}"),
-    }
+fn status_dot(color: Hsla, size: impl Into<AbsoluteLength>) -> gpui::Div {
+    div()
+        .flex_shrink_0()
+        .size(size.into())
+        .rounded_full()
+        .bg(color)
 }
 
 #[cfg(test)]

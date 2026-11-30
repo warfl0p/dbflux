@@ -3,11 +3,11 @@
 //! - Document tabs: a 46 px row at the top of the document
 //!   island. The active tab is a 30 px chip on the raised fill with a cut of
 //!   6 and strong text; inactive tabs are muted text on no fill.
-//! - Result tabs: 34 px tabs at the bottom of a 40 px
+//! - Result tabs: 24 px chips in a 34 px
 //!   bar, with a row count and statement range after the label. The active
-//!   tab is drawn like an active document tab.
+//!   tab is a chip on the raised fill, like an active document tab.
 //! - Inline tabs: 42 px tabs over a line, the active one in strong text
-//!   with a 2 px accent edge along its bottom.
+//!   with a 2 px edge in the strong text color along its bottom.
 //!
 //! Each builder returns the styled, identified shell; the caller adds click
 //! handlers and children, so the tab keeps whatever behavior its owner needs.
@@ -16,7 +16,7 @@ use gpui::prelude::*;
 use gpui::{App, ElementId, FontWeight, SharedString, Stateful, div};
 use gpui_component::ActiveTheme;
 
-use crate::primitives::{Chamfer, ChamferCorners, Text};
+use crate::primitives::{Chamfer, Text};
 use crate::selector::id_selector;
 use crate::tokens::{ChamferCut, ChromeColors, TabMetrics};
 
@@ -67,16 +67,16 @@ pub fn document_tab_title(title: impl Into<SharedString>, active: bool, cx: &App
     }
 }
 
-/// The result tab bar: 40 px on the window ground with a line along its
-/// bottom, tabs aligned to that line. Actions added after a `flex_1` spacer
-/// sit on the right.
+/// The result tab bar: 34 px on the card with a line along its bottom, the
+/// tabs as chips centered in it. Actions added after a `flex_1` spacer sit
+/// on the right.
 pub fn result_tab_bar(cx: &App) -> gpui::Div {
     let theme = cx.theme();
 
     div()
         .flex()
         .flex_shrink_0()
-        .items_end()
+        .items_center()
         .h(TabMetrics::RESULT_BAR_HEIGHT)
         .px(TabMetrics::RESULT_BAR_PADDING_X)
         .gap(TabMetrics::BAR_GAP)
@@ -130,7 +130,7 @@ pub fn inline_tab_bar(cx: &App) -> gpui::Div {
         .border_color(cx.theme().border)
 }
 
-/// One inline tab. Strong text with an accent bottom edge when active,
+/// One inline tab. Strong text with a strong-color bottom edge when active,
 /// muted otherwise; add the icon, label and any badge as children.
 pub fn inline_tab(id: impl Into<ElementId>, active: bool, cx: &App) -> Stateful<gpui::Div> {
     let theme = cx.theme();
@@ -156,7 +156,7 @@ pub fn inline_tab(id: impl Into<ElementId>, active: bool, cx: &App) -> Stateful<
                     .right_0()
                     .bottom_0()
                     .h(TabMetrics::ACTIVE_EDGE)
-                    .bg(theme.primary),
+                    .bg(ChromeColors::strong(theme)),
             )
         })
         .when(!active, |tab| {
@@ -181,16 +181,14 @@ fn document_tab_shape(active: bool, cx: &App) -> Chamfer {
     }
 }
 
-/// Shape behind a result tab: panel fill, top-left cut and accent top
-/// edge when active; a raised hover fill otherwise.
+/// Chip behind a result tab: the raised fill, every corner rounded, when
+/// active; a hover wash otherwise. No accent edge.
 fn tab_shape(active: bool, cx: &App) -> Chamfer {
     let theme = cx.theme();
-    let shape = Chamfer::new(ChamferCut::INPUT).corners(ChamferCorners::TopLeft);
+    let shape = Chamfer::new(ChamferCut::CONTROL);
 
     if active {
-        shape
-            .fill(theme.popover)
-            .top_edge(theme.primary, TabMetrics::ACTIVE_EDGE)
+        shape.fill(theme.secondary)
     } else {
         shape
             .fill(gpui::transparent_black())

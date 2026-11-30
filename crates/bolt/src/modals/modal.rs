@@ -2,7 +2,7 @@ use crate::controls::Button;
 use crate::icon::IconSource;
 use crate::primitives::{Chamfer, Icon, Kbd, SurfaceRole, Text, inspect_surface_role, overlay_bg};
 use crate::selector::id_selector;
-use crate::tokens::{ChamferCut, ChromeColors, ModalMetrics};
+use crate::tokens::{ChamferCut, ModalMetrics};
 use gpui::prelude::*;
 use gpui::{
     AbsoluteLength, AnyElement, AnyWindowHandle, App, Div, ElementId, FocusHandle, Hsla,
@@ -157,9 +157,8 @@ fn scroll_by_key(key: ScrollKey, scroll: Option<&ScrollHandle>, window: &mut Win
 
 /// Tone of a modal.
 ///
-/// - `Default`: tint header icon.
-/// - `Danger`: red 2 px edge along the top of the card and a red header icon,
-///   for destructive or critical actions. Pair it with a `Button::danger`
+/// - `Default`: no header icon unless the caller sets its color.
+/// - `Danger`: a red header icon, for destructive or critical actions. Pair it with a `Button::danger`
 ///   primary and, when the action cannot be undone, a `TypeToConfirm` body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModalVariant {
@@ -557,11 +556,10 @@ impl RenderOnce for Modal {
         let line = theme.border;
         let surface = inspect_surface_role(SurfaceRole::Modal);
         let is_danger = self.variant == ModalVariant::Danger;
-        let icon_color = self.icon_color.unwrap_or(if is_danger {
-            theme.danger
-        } else {
-            ChromeColors::tint(theme)
-        });
+        // A plain dialog draws no header icon: an icon marks attention, so
+        // only a danger dialog or a caller that picks the icon's color keeps it.
+        let show_icon = is_danger || self.icon_color.is_some();
+        let icon_color = self.icon_color.unwrap_or(theme.danger);
 
         // Cap the card to the viewport so a tall body scrolls inside the modal
         // instead of pushing the footer off-screen, and so a wide card shrinks
@@ -611,7 +609,7 @@ impl RenderOnce for Modal {
             .px(ModalMetrics::PADDING)
             .border_b_1()
             .border_color(line)
-            .when_some(self.icon, |header, icon| {
+            .when_some(self.icon.filter(|_| show_icon), |header, icon| {
                 header.child(Icon::new(icon).size(ModalMetrics::ICON).color(icon_color))
             })
             .child(
@@ -624,13 +622,9 @@ impl RenderOnce for Modal {
             .child(div().flex_1())
             .when_some(close_control, |header, close| header.child(close));
 
-        let mut shape = Chamfer::new(self.cut)
+        let shape = Chamfer::new(self.cut)
             .fill(self.fill.unwrap_or_else(|| surface.fill.resolve(theme)))
             .border(self.border.unwrap_or_else(|| surface.border.resolve(theme)));
-
-        if is_danger {
-            shape = shape.top_edge(theme.danger, ModalMetrics::DANGER_EDGE);
-        }
 
         let mut card = div()
             .relative()

@@ -146,9 +146,9 @@ components:
     staging: "Staging"
     production: "Production"
   env_tag:
-    development: "Dev"
+    development: "Development"
     staging: "Staging"
-    production: "Prod"
+    production: "Production"
   value_panel:
     empty: No cell selected
     error:

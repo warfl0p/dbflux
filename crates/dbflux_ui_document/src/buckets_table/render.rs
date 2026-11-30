@@ -384,7 +384,6 @@ impl BucketsTableDocument {
 
         ListRow::new(row_id)
             .selected(selected)
-            .selection_bar(true)
             .build(cx)
             .flex()
             .flex_shrink_0()

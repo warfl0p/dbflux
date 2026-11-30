@@ -894,7 +894,6 @@ impl AuditDocument {
 
         let mut row = ListRow::new(SharedString::from(format!("audit-event-{}", event_id)))
             .selected(is_selected)
-            .selection_bar(true)
             .build(cx)
             .when(is_expanded && !is_selected, |row| row.bg(expanded_wash))
             .flex()

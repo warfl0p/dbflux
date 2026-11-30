@@ -146,9 +146,9 @@ components:
     staging: "Homologação"
     production: "Produção"
   env_tag:
-    development: "Dev"
-    staging: "Homolog."
-    production: "Prod"
+    development: "Desenvolvimento"
+    staging: "Homologação"
+    production: "Produção"
   value_panel:
     empty: Nenhuma célula selecionada
     error:
