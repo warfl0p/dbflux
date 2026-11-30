@@ -1146,8 +1146,8 @@ impl ConfirmRunPhase {
                     .gap(MigrateRunMetrics::HEADER_GAP)
                     .child(
                         div()
-                            .font_family(dbflux_components::fonts::display_family(cx))
-                            .font_weight(FontWeight::BLACK)
+                            .font_family(dbflux_components::fonts::ui_family(cx))
+                            .font_weight(FontWeight::SEMIBOLD)
                             .text_size(MigrateRunMetrics::PERCENT_FONT)
                             .text_color(ChromeColors::strong(theme))
                             .child(percent_label(overall)),

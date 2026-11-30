@@ -14,8 +14,8 @@ use gpui::*;
 use gpui_component::ActiveTheme;
 
 use crate::icons::AppIcon;
-use crate::primitives::{Chamfer, Icon};
-use crate::tokens::{ChamferCut, ChromeColors, StepperMetrics};
+use crate::primitives::Icon;
+use crate::tokens::{ChromeColors, StepperMetrics};
 
 /// Width of the phase rail (P1Migrate).
 pub(super) const WIZARD_RAIL_WIDTH: Pixels = px(220.0);
@@ -98,8 +98,8 @@ fn render_step_badge(index: usize, state: StepState, cx: &App) -> Div {
     let theme = cx.theme();
 
     let (fill, content_color) = match state {
-        StepState::Completed => (theme.secondary, theme.success),
-        StepState::Current => (theme.primary, theme.primary_foreground),
+        StepState::Completed => (theme.secondary, theme.muted_foreground),
+        StepState::Current => (ChromeColors::strong(theme), theme.background),
         StepState::Pending => (theme.popover, theme.muted_foreground),
     };
 
@@ -109,7 +109,7 @@ fn render_step_badge(index: usize, state: StepState, cx: &App) -> Div {
             .color(content_color)
             .into_any_element(),
         StepState::Current | StepState::Pending => div()
-            .font_weight(FontWeight::BOLD)
+            .font_weight(FontWeight::SEMIBOLD)
             .text_color(content_color)
             .child(SharedString::from((index + 1).to_string()))
             .into_any_element(),
@@ -122,7 +122,8 @@ fn render_step_badge(index: usize, state: StepState, cx: &App) -> Div {
         .items_center()
         .justify_center()
         .size(StepperMetrics::BADGE)
-        .child(Chamfer::new(ChamferCut::KEYCAP).fill(fill))
+        .rounded_full()
+        .bg(fill)
         .child(content)
 }
 
@@ -151,7 +152,7 @@ where
         .text_size(StepperMetrics::FONT)
         .text_color(label_color)
         .when(state == StepState::Current, |row| {
-            row.font_weight(FontWeight::BOLD)
+            row.font_weight(FontWeight::MEDIUM)
         })
         .child(render_step_badge(index, state, cx))
         .child(div().min_w_0().truncate().child(item.label.clone()))
@@ -205,8 +206,8 @@ fn render_stepper_step(index: usize, item: &RailItem, cx: &App) -> AnyElement {
     let state = StepState::of(item);
 
     let (fill, content_color) = match state {
-        StepState::Completed => (theme.secondary, theme.success),
-        StepState::Current => (theme.primary, theme.primary_foreground),
+        StepState::Completed => (theme.secondary, theme.muted_foreground),
+        StepState::Current => (ChromeColors::strong(theme), theme.background),
         StepState::Pending => (theme.popover, theme.muted_foreground),
     };
 
@@ -233,8 +234,9 @@ fn render_stepper_step(index: usize, item: &RailItem, cx: &App) -> AnyElement {
         .items_center()
         .justify_center()
         .size(StepperMetrics::INLINE_BADGE)
-        .font_weight(FontWeight::BOLD)
-        .child(Chamfer::new(ChamferCut::KEYCAP).fill(fill))
+        .font_weight(FontWeight::SEMIBOLD)
+        .rounded_full()
+        .bg(fill)
         .child(content);
 
     div()

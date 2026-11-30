@@ -303,7 +303,7 @@ impl Render for SettingsCoordinator {
                             .child(self.render_sidebar(_window, cx)),
                     )
                     .child(self.render_sidebar_grip(cx))
-                    .child(Island::new().flex_1().min_w_0().h_full().child(
+                    .child(Island::card().flex_1().min_w_0().h_full().child(
                         layout::section_container(self.active_section_view.clone()).h_full(),
                     )),
             )

@@ -2276,8 +2276,8 @@ fn render_number_chart(view: &ChartView, cx: &mut Context<ChartView>) -> impl In
                 .h_full()
                 .child(
                     div()
-                        .font_family(crate::fonts::display_family(cx))
-                        .font_weight(gpui::FontWeight::BLACK)
+                        .font_family(crate::fonts::ui_family(cx))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_size(gpui::px(44.0))
                         .line_height(gpui::relative(1.0))
                         .text_color(accent)

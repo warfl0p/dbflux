@@ -109,7 +109,7 @@ impl ConnectionManagerWindow {
             .flex_col()
             .size_full()
             .child(
-                Island::new()
+                Island::card()
                     .flex_1()
                     .min_h_0()
                     .mx(IslandMetrics::GAP)

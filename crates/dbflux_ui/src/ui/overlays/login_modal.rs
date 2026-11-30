@@ -452,8 +452,8 @@ impl LoginModal {
                         .gap(ModalMetrics::DEVICE_CODE_GAP)
                         .child(
                             div()
-                                .font_family(dbflux_components::fonts::display_family(cx))
-                                .font_weight(FontWeight::BLACK)
+                                .font_family(dbflux_components::fonts::editor_family(cx))
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_size(ModalMetrics::DEVICE_CODE_FONT)
                                 .letter_spacing(
                                     dbflux_components::fonts::ui_px(

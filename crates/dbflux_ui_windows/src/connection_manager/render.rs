@@ -277,7 +277,7 @@ impl ConnectionManagerWindow {
             .into_any_element();
         let theme = cx.theme();
 
-        let body = Island::new()
+        let body = Island::card()
             .flex_1()
             .min_h_0()
             .mx(IslandMetrics::GAP)
@@ -290,7 +290,7 @@ impl ConnectionManagerWindow {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .bg(theme.popover)
+                    .bg(theme.background)
                     .overflow_scroll()
                     .track_scroll(&self.form_scroll_handle)
                     .px(ConnectionFormMetrics::PADDING_X)
