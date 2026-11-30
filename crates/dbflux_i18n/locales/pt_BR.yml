@@ -1432,9 +1432,6 @@ document:
         days: "há %{count} d"
       duration_ms: "%{count} ms"
     toolbar:
-      statements:
-        one: "%{count} instrução"
-        many: "%{count} instruções"
       refresh: Atualizar
       cancel: Cancelar
       run: Executar
@@ -1585,8 +1582,8 @@ document:
     context_bar:
       pane_actions: Ações
       file:
-        saved: salvo
-        unsaved: não salvo
+        saved: Salvo
+        unsaved: Não salvo
       placeholder:
         connection: Sem conexão
         database: Banco de dados
@@ -1602,9 +1599,6 @@ document:
       apply: Aplicar
       connect_error: "Não foi possível conectar ao banco de dados '%{database}'"
       connect_failed: "Falha ao conectar ao banco de dados '%{database}': %{error}"
-      production:
-        title: "Conexão de produção."
-        body: "Instruções perigosas pedem confirmação antes de serem executadas."
     execution:
       toast:
         enter_query: Digite uma consulta para executar

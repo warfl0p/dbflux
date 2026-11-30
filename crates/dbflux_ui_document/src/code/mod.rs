@@ -4074,17 +4074,15 @@ mod tests {
 
         let doc = doc_holder.borrow().clone().expect("doc should be created");
 
-        let (environment, banner, icon) = window.update(|_, cx| {
+        let (environment, icon) = window.update(|_, cx| {
             let doc = doc.read(cx);
             (
                 doc.connection_environment(cx),
-                doc.render_production_banner(cx).is_some(),
                 doc.connection_driver_icon(cx),
             )
         });
 
         assert_eq!(environment, None);
-        assert!(!banner);
         assert_eq!(icon.0, dbflux_components::icons::AppIcon::Database);
     }
 

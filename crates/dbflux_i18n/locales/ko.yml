@@ -1435,9 +1435,6 @@ document:
         days: "%{count}일 전"
       duration_ms: "%{count} ms"
     toolbar:
-      statements:
-        one: "문 %{count}개"
-        many: "문 %{count}개"
       refresh: 새로고침
       cancel: 취소
       run: 실행
@@ -1605,9 +1602,6 @@ document:
       apply: 적용
       connect_error: "데이터베이스 '%{database}'에 연결할 수 없습니다"
       connect_failed: "데이터베이스 '%{database}'에 연결하지 못했습니다: %{error}"
-      production:
-        title: "프로덕션 연결입니다."
-        body: "위험한 구문은 실행 전에 확인을 요청합니다."
     execution:
       toast:
         enter_query: 실행할 쿼리를 입력하세요

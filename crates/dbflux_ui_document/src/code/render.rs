@@ -320,11 +320,9 @@ impl CodeDocument {
             return None;
         }
 
-        let theme = cx.theme().clone();
         let is_executing = self.state == DocumentState::Executing;
         let is_db_language = self.supports_connection_context();
         let history_open = self.history.history_panel.read(cx).is_visible();
-        let can_format = self.can_format(cx);
 
         let (run_icon, run_label) = if is_executing {
             (AppIcon::X, dbflux_i18n::t!("document.code.toolbar.cancel"))
@@ -345,6 +343,10 @@ impl CodeDocument {
             format!("{run_label} ({run_shortcut})").into()
         };
 
+        // Run with its label and keycap, then the two actions used while
+        // writing (Explain, History) as ghosts; the rest of the editor's
+        // actions (run in a new tab, save, format, chart) sit in More, the
+        // pane actions menu.
         let strip = div()
             .id("editor-action-strip")
             .debug_selector(|| "editor-action-strip".to_string())
@@ -355,13 +357,13 @@ impl CodeDocument {
             .child(
                 Button::new("run-query-btn", run_label)
                     .icon(run_icon)
-                    .icon_only()
                     .inline()
+                    .when(!is_executing, |button| button.kbd(run_shortcut))
                     .tooltip(run_tooltip)
                     .variant(if is_executing {
                         ButtonVariant::Danger
                     } else {
-                        ButtonVariant::Ghost
+                        ButtonVariant::Secondary
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if this.state == DocumentState::Executing {
@@ -371,56 +373,24 @@ impl CodeDocument {
                         }
                     })),
             )
-            .child(
-                div()
-                    .w(px(1.0))
-                    .h(EditorMetrics::ACTION_STRIP_SEPARATOR_LENGTH)
-                    .mx(EditorMetrics::ACTION_STRIP_SEPARATOR_MARGIN)
-                    .bg(theme.border),
-            )
-            .when(is_db_language && !is_executing, |el| {
+            .when(is_db_language, |el| {
                 el.child(
                     Button::new(
-                        "run-in-new-tab-btn",
-                        dbflux_i18n::t!("document.code.toolbar.run_in_new_tab"),
+                        "toolbar-explain-btn",
+                        dbflux_i18n::t!("document.code.toolbar.explain_query"),
                     )
-                    .icon(AppIcon::SquarePlay)
+                    .icon(AppIcon::Info)
                     .icon_only()
                     .inline()
                     .ghost()
+                    .when_some(self.explain_unavailable_reason(cx), |button, reason| {
+                        button.disabled(true).tooltip(reason)
+                    })
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.run_query_in_new_tab(window, cx);
+                        this.run_explain(window, cx);
                     })),
                 )
             })
-            .child(
-                Button::new(
-                    "toolbar-save-btn",
-                    dbflux_i18n::t!("document.code.toolbar.save"),
-                )
-                .icon(AppIcon::Save)
-                .icon_only()
-                .inline()
-                .ghost()
-                .on_click(cx.listener(|this, _, window, cx| {
-                    if this.is_file_backed() {
-                        this.save_file(window, cx);
-                    } else {
-                        this.save_file_as(window, cx);
-                    }
-                })),
-            )
-            .child(
-                Button::new("toolbar-format-btn", format_label(can_format))
-                    .icon(AppIcon::Zap)
-                    .icon_only()
-                    .inline()
-                    .ghost()
-                    .disabled(!can_format)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.format_query(window, cx);
-                    })),
-            )
             .child(
                 Button::new(
                     "toolbar-history-btn",
@@ -444,35 +414,21 @@ impl CodeDocument {
                     }
                 })),
             )
-            .when(is_db_language, |el| {
-                el.child(
-                    Button::new(
-                        "toolbar-explain-btn",
-                        dbflux_i18n::t!("document.code.toolbar.explain_query"),
-                    )
-                    .icon(AppIcon::Info)
-                    .icon_only()
-                    .inline()
-                    .ghost()
-                    .when_some(self.explain_unavailable_reason(cx), |button, reason| {
-                        button.disabled(true).tooltip(reason)
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.run_explain(window, cx);
-                    })),
-                )
-            })
             .child(
                 Button::new(
-                    "toolbar-chart-btn",
-                    dbflux_i18n::t!("document.code.toolbar.open_in_chart"),
+                    "editor-more-actions",
+                    dbflux_i18n::t!("document.code.context_bar.pane_actions"),
                 )
-                .icon(AppIcon::ChartColumnBig)
+                .icon(AppIcon::Ellipsis)
                 .icon_only()
                 .inline()
                 .ghost()
-                .on_click(cx.listener(|this, _, _window, cx| {
-                    this.emit_chart_this_query(cx);
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.focus_mode = SqlQueryFocus::ContextBar;
+                    this.context_bar_slot = ContextBarSlot::PaneActions;
+                    this.focus_handle.focus(window, cx);
+                    cx.notify();
+                    super::context_bar::open_pane_actions(window, cx);
                 })),
             );
 
@@ -1351,7 +1307,6 @@ impl Render for CodeDocument {
         // The workspace draws the context bar in its top row (see
         // `title_bar_actions` in pane.rs); test builds keep it in place.
         let context_bar = cfg!(test).then(|| self.render_context_bar(cx));
-        let production_banner = self.render_production_banner(cx);
         let disk_banner = self.render_disk_banner(cx);
 
         let editor_view = if self.routine_definition_pending {
@@ -1387,7 +1342,6 @@ impl Render for CodeDocument {
             .bg(bg)
             .track_focus(&self.focus_handle)
             .children(context_bar)
-            .when_some(production_banner, |el, banner| el.child(banner))
             .when_some(disk_banner, |el, banner| el.child(banner))
             .child(
                 div()

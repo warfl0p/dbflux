@@ -135,19 +135,6 @@ pub(super) fn guard_offers_script(capabilities: Option<dbflux_core::DriverCapabi
     })
 }
 
-/// The context bar's run summary (IslEditor): the statement count
-/// ("3 statements"), `None` when it is unknown. The run time is not repeated
-/// here: the status bar shows it next to the query it belongs to.
-pub(super) fn run_summary_label(statement_count: Option<usize>) -> Option<String> {
-    statement_count.map(|count| {
-        if count == 1 {
-            dbflux_i18n::t!("document.code.toolbar.statements.one", count = count)
-        } else {
-            dbflux_i18n::t!("document.code.toolbar.statements.many", count = count)
-        }
-    })
-}
-
 /// One-based line of byte `offset` in `text`.
 pub(super) fn line_at(text: &str, offset: usize) -> usize {
     text.get(..offset)
@@ -232,12 +219,6 @@ pub(super) fn result_statement_captions(
 }
 
 impl CodeDocument {
-    /// Number of statements in the buffer, or `None` for a language without
-    /// a statement splitter.
-    pub(super) fn statement_count(&self) -> Option<usize> {
-        self.editor.statement_ranges.as_ref().map(Vec::len)
-    }
-
     /// Re-splits the buffer into statements and reinstalls the gutter. Runs
     /// after every edit and whenever the effective language changes.
     pub(super) fn refresh_statements(&mut self, cx: &mut Context<Self>) {
@@ -363,7 +344,7 @@ impl CodeDocument {
 mod tests {
     use super::{
         cursor_statement, guard_offers_script, is_transaction_boundary, result_statement_captions,
-        run_summary_label, statement_at_cursor,
+        statement_at_cursor,
     };
     use dbflux_core::QueryLanguage;
 
@@ -538,13 +519,6 @@ mod tests {
     }
 
     #[test]
-    fn run_summary_shows_only_the_statement_count() {
-        assert_eq!(run_summary_label(Some(3)).as_deref(), Some("3 statements"));
-        assert_eq!(run_summary_label(Some(1)).as_deref(), Some("1 statement"));
-        assert_eq!(run_summary_label(None), None);
-    }
-
-    #[test]
     fn a_single_statement_run_names_its_lines_and_tables() {
         let query = "SELECT c.country,\n       o.total\nFROM orders o\nJOIN customers c ON c.id = o.customer_id";
         let origin = BUFFER.find("SELECT c.country");
@@ -666,7 +640,10 @@ mod gutter_tests {
                 .filter_map(|range| SCRIPT.get(range.clone()))
                 .collect();
             assert_eq!(statements, vec!["SELECT 1", "SELECT name\nFROM people"]);
-            assert_eq!(document.statement_count(), Some(2));
+            assert_eq!(
+                document.editor.statement_ranges.as_ref().map(Vec::len),
+                Some(2)
+            );
             assert_eq!(
                 editor.line_height(),
                 Some(dbflux_components::fonts::editor_line_height(cx)),
@@ -748,7 +725,10 @@ mod gutter_tests {
                     .gutter_statements()
                     .is_none()
             );
-            assert_eq!(document.statement_count(), None);
+            assert_eq!(
+                document.editor.statement_ranges.as_ref().map(Vec::len),
+                None
+            );
         });
     }
 }

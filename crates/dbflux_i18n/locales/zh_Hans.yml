@@ -1435,9 +1435,6 @@ document:
         days: "%{count} 天前"
       duration_ms: "%{count} ms"
     toolbar:
-      statements:
-        one: "%{count} 条语句"
-        many: "%{count} 条语句"
       refresh: 刷新
       cancel: 取消
       run: 执行
@@ -1605,9 +1602,6 @@ document:
       apply: 应用
       connect_error: "无法连接到数据库 %{database} "
       connect_failed: "连接数据库 %{database} 失败：%{error}"
-      production:
-        title: "生产环境连接。"
-        body: "危险语句在运行前会请求确认。"
     execution:
       toast:
         enter_query: 输入要执行的查询

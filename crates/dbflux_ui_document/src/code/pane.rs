@@ -499,10 +499,9 @@ mod tests {
             assert!(window.debug_bounds("code-editor-area").is_some());
         }
 
-        /// The statement count moved from the toolbar row into the context
-        /// bar.
+        /// The gutter marks statements, so the context bar draws no count.
         #[gpui::test]
-        fn the_statement_count_sits_in_the_context_bar(cx: &mut gpui::TestAppContext) {
+        fn the_context_bar_draws_no_statement_count(cx: &mut gpui::TestAppContext) {
             let (document, window) = open_sql_document(cx);
 
             window.update(|window, cx| {
@@ -512,17 +511,8 @@ mod tests {
             });
             window.run_until_parked();
 
-            let context_bar = window
-                .debug_bounds("exec-context-bar")
-                .expect("the context bar is drawn");
-            let summary = window
-                .debug_bounds("context-run-summary")
-                .expect("a SQL buffer with statements shows their count");
-
-            assert!(
-                context_bar.contains(&summary.origin) && summary.bottom() <= context_bar.bottom(),
-                "the count is inside the context bar: {summary:?} {context_bar:?}"
-            );
+            assert!(window.debug_bounds("exec-context-bar").is_some());
+            assert!(window.debug_bounds("context-run-summary").is_none());
         }
     }
 

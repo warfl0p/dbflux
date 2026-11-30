@@ -73,7 +73,7 @@ fn context_separator(theme: &gpui_component::theme::Theme) -> impl IntoElement {
 /// Asks the workspace for the pane-actions menu, as `m` in the bar does: the
 /// command travels from the focused element up to the root that runs keymap
 /// commands.
-fn open_pane_actions(window: &mut Window, cx: &mut App) {
+pub(super) fn open_pane_actions(window: &mut Window, cx: &mut App) {
     window.dispatch_action(
         Box::new(RunCommand::new(Command::OpenPaneActions.action_id())),
         cx,
@@ -1512,123 +1512,47 @@ impl CodeDocument {
     }
 
     /// The open connection's environment, shown as an EnvTag in the
-    /// connection selector; a production environment also raises the
-    /// production banner. `None` while no connection is open.
+    /// connection selector. `None` while no connection is open.
     pub(super) fn connection_environment(&self, cx: &App) -> Option<ConnectionEnvironment> {
         self.connected_profile(cx)?.environment()
     }
 
-    /// The production banner under the context bar (AppByzEditor): a danger
-    /// stripe warning that dangerous statements ask for confirmation.
-    pub(super) fn render_production_banner(&self, cx: &App) -> Option<AnyElement> {
-        if self.connection_environment(cx)? != ConnectionEnvironment::Production {
-            return None;
-        }
-
-        let theme = cx.theme();
-
-        Some(
-            div()
-                .id("production-banner")
-                .flex()
-                .flex_shrink_0()
-                .items_center()
-                .gap(EditorMetrics::BANNER_GAP)
-                .h(EditorMetrics::BANNER_HEIGHT)
-                .px(EditorMetrics::BANNER_PADDING_X)
-                .bg(theme.danger.opacity(EditorMetrics::BANNER_FILL_ALPHA))
-                .border_b_1()
-                .border_color(theme.danger.opacity(EditorMetrics::BANNER_LINE_ALPHA))
-                .text_size(Fields::TEXT)
-                .child(
-                    Icon::new(AppIcon::TriangleAlert)
-                        .size(EditorMetrics::BANNER_ICON)
-                        .color(theme.danger),
-                )
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.danger)
-                        .child(dbflux_i18n::t!(
-                            "document.code.context_bar.production.title"
-                        )),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme.foreground)
-                        .child(dbflux_i18n::t!("document.code.context_bar.production.body")),
-                )
-                .into_any_element(),
-        )
-    }
-
-    /// The script file readout at the end of the context bar (AppByzEditor):
-    /// the file path with the home directory as `~`, then "saved" with a
-    /// check while the buffer matches the file, or a muted "unsaved". `None`
-    /// for a buffer with no file behind it.
+    /// The script file readout at the end of the context bar: "Saved" or
+    /// "Unsaved" in plain muted text, with the file path (home as `~`) in
+    /// its tooltip. `None` for a buffer with no file behind it.
     fn render_script_file_state(&self, cx: &App) -> Option<AnyElement> {
-        let path = self.path()?;
+        let path: SharedString =
+            home_relative_path(self.path()?, std::env::home_dir().as_deref()).into();
         let theme = cx.theme();
 
         let state = if self.editor.is_dirty {
-            div()
-                .flex()
-                .flex_shrink_0()
-                .items_center()
-                .child(dbflux_i18n::t!("document.code.context_bar.file.unsaved"))
+            dbflux_i18n::t!("document.code.context_bar.file.unsaved")
         } else {
-            div()
-                .flex()
-                .flex_shrink_0()
-                .items_center()
-                .gap(EditorMetrics::FILE_STATE_GAP)
-                .text_color(theme.success)
-                .child(
-                    Icon::new(AppIcon::Check)
-                        .size(EditorMetrics::FILE_ICON)
-                        .color(theme.success),
-                )
-                .child(dbflux_i18n::t!("document.code.context_bar.file.saved"))
+            dbflux_i18n::t!("document.code.context_bar.file.saved")
         };
 
         Some(
             div()
                 .id("script-file-state")
                 .flex()
-                .min_w_0()
+                .flex_shrink_0()
                 .items_center()
-                .gap(EditorMetrics::FILE_GAP)
                 .text_size(EditorMetrics::FILE_FONT)
                 .text_color(theme.muted_foreground)
-                .child(
-                    Icon::new(AppIcon::File)
-                        .size(EditorMetrics::FILE_ICON)
-                        .color(theme.muted_foreground),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .child(home_relative_path(path, std::env::home_dir().as_deref())),
-                )
+                .tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(path.clone()).build(window, cx)
+                })
                 .child(state)
                 .into_any_element(),
         )
     }
 
     /// The right end of the context bar: "Read only" on a read-only
-    /// document, the run summary ("3 statements"), then the
-    /// script file and its state. It takes the room the controls leave and
+    /// document, then the script file's saved state. It takes the room the controls leave and
     /// truncates the path instead of wrapping onto a row of its own.
     fn render_context_bar_trailing(&self, cx: &App) -> AnyElement {
         let theme = cx.theme();
         let is_db_language = self.supports_connection_context();
-
-        let run_summary =
-            super::statements::run_summary_label(self.statement_count().filter(|_| is_db_language));
 
         let file_state = if is_db_language {
             self.render_script_file_state(cx)
@@ -1653,26 +1577,6 @@ impl CodeDocument {
                             Text::caption(dbflux_i18n::t!("document.code.toolbar.read_only"))
                                 .muted_foreground(),
                         ),
-                )
-            })
-            .when_some(run_summary, |el, summary| {
-                el.child(
-                    div()
-                        .id("context-run-summary")
-                        .debug_selector(|| "context-run-summary".to_string())
-                        .flex()
-                        .flex_shrink_0()
-                        .items_center()
-                        .gap(EditorMetrics::LAST_RUN_GAP)
-                        .mr(EditorMetrics::LAST_RUN_MARGIN_RIGHT)
-                        .text_size(EditorMetrics::LAST_RUN_FONT)
-                        .text_color(theme.muted_foreground)
-                        .child(
-                            Icon::new(AppIcon::History)
-                                .size(EditorMetrics::LAST_RUN_ICON)
-                                .color(theme.muted_foreground),
-                        )
-                        .child(summary),
                 )
             })
             .when_some(file_state, |el, state| el.child(state))
@@ -2373,8 +2277,6 @@ mod tests {
             "document.code.context_bar.placeholder.database",
             "document.code.context_bar.placeholder.schema",
             "document.code.context_bar.label.source",
-            "document.code.context_bar.production.title",
-            "document.code.context_bar.production.body",
             "document.code.context_bar.fallback.syntax",
             "document.code.context_bar.fallback.sources",
             "document.code.context_bar.fallback.time",

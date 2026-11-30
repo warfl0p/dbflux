@@ -1435,9 +1435,6 @@ document:
         days: "%{count} d ago"
       duration_ms: "%{count} ms"
     toolbar:
-      statements:
-        one: "%{count} statement"
-        many: "%{count} statements"
       refresh: Refresh
       cancel: Cancel
       run: Run
@@ -1588,8 +1585,8 @@ document:
     context_bar:
       pane_actions: Actions
       file:
-        saved: saved
-        unsaved: unsaved
+        saved: Saved
+        unsaved: Unsaved
       placeholder:
         connection: No connection
         database: Database
@@ -1605,9 +1602,6 @@ document:
       apply: Apply
       connect_error: "Cannot connect to database '%{database}'"
       connect_failed: "Failed to connect to database '%{database}': %{error}"
-      production:
-        title: "Production connection."
-        body: "Dangerous statements ask for confirmation before they run."
     execution:
       toast:
         enter_query: Enter a query to run

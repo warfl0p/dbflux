@@ -44,6 +44,10 @@ pub(crate) const CODE_EDITOR_CHROME: SurfaceRegistry = SurfaceRegistry {
             KeyboardPath::Command(Command::OpenPaneActions),
         ),
         (
+            "editor-more-actions",
+            KeyboardPath::Command(Command::OpenPaneActions),
+        ),
+        (
             "close-result-tab-*",
             KeyboardPath::Command(Command::CloseResultTab),
         ),

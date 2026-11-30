@@ -128,6 +128,7 @@ app_icons! {
     FileCode => "icons/ui/file-code-corner.svg",
     Image => "icons/ui/image.svg",
     Folder => "icons/ui/folder.svg",
+    Ellipsis => "icons/ui/more-horizontal.svg",
     Box => "icons/ui/box.svg",
     Boxes => "icons/ui/boxes.svg",
     Braces => "icons/ui/braces.svg",

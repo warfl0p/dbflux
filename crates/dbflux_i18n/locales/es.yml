@@ -1435,9 +1435,6 @@ document:
         days: "hace %{count} d"
       duration_ms: "%{count} ms"
     toolbar:
-      statements:
-        one: "%{count} sentencia"
-        many: "%{count} sentencias"
       refresh: Actualizar
       cancel: Cancelar
       run: Ejecutar
@@ -1588,8 +1585,8 @@ document:
     context_bar:
       pane_actions: Acciones
       file:
-        saved: guardado
-        unsaved: sin guardar
+        saved: Guardado
+        unsaved: Sin guardar
       placeholder:
         connection: Sin conexión
         database: Base de datos
@@ -1605,9 +1602,6 @@ document:
       apply: Aplicar
       connect_error: "No se puede conectar a la base de datos '%{database}'"
       connect_failed: "No se pudo conectar a la base de datos '%{database}': %{error}"
-      production:
-        title: "Conexión de producción."
-        body: "Las sentencias peligrosas piden confirmación antes de ejecutarse."
     execution:
       toast:
         enter_query: Escribe una consulta para ejecutar
