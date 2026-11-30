@@ -1,0 +1,612 @@
+<title>DBFlux Documents</title>
+<script>document.documentElement.dataset.theme="light"</script>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: sidebar and status bar sit on the window ground; the document is one rounded card inset by 6px. */
+:root{
+  --ground:#191A1B; --card:#121314; --raised:#232425; --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.11);
+  --strong:#E4E4E6; --fg:#CCCCCF; --muted:#8E8F94; --faint:#6A6B70;
+  --hover:rgba(255,255,255,.04); --selected:rgba(255,255,255,.07);
+  --accent:#7AA2F7; --accent-wash:rgba(122,162,247,.14);
+  --ok:#7BE0A0; --warn:#FFC23D; --danger:#FF6B5E; --danger-wash:rgba(255,107,94,.10);
+  --kw:#C792EA; --str:#C3E88D; --num:#F78C6C;
+  --pop:#1E1F20; --shadow:0 12px 32px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.08);
+  --page:#0E0F10; --page-fg:#CCCCCF;
+  --ui:"Inter","Ubuntu","Noto Sans",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){
+  --ground:#F3F3F4; --card:#FFFFFF; --raised:#E9E9EB; --line:rgba(0,0,0,.08); --line-2:rgba(0,0,0,.12);
+  --strong:#18181B; --fg:#3A3A3F; --muted:#6E6E76; --faint:#9A9AA2;
+  --hover:rgba(0,0,0,.04); --selected:rgba(0,0,0,.065);
+  --accent:#3E6FD8; --accent-wash:rgba(62,111,216,.12);
+  --ok:#1F9D55; --warn:#B7791F; --danger:#D64235; --danger-wash:rgba(214,66,53,.08);
+  --kw:#8E44AD; --str:#3F7F2A; --num:#B5531F;
+  --pop:#FFFFFF; --shadow:0 12px 32px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.08);
+  --page:#E4E4E7; --page-fg:#3A3A3F; color-scheme:light}}
+:root[data-theme="light"]{
+  --ground:#F3F3F4; --card:#FFFFFF; --raised:#E9E9EB; --line:rgba(0,0,0,.08); --line-2:rgba(0,0,0,.12);
+  --strong:#18181B; --fg:#3A3A3F; --muted:#6E6E76; --faint:#9A9AA2;
+  --hover:rgba(0,0,0,.04); --selected:rgba(0,0,0,.065);
+  --accent:#3E6FD8; --accent-wash:rgba(62,111,216,.12);
+  --ok:#1F9D55; --warn:#B7791F; --danger:#D64235; --danger-wash:rgba(214,66,53,.08);
+  --kw:#8E44AD; --str:#3F7F2A; --num:#B5531F;
+  --pop:#FFFFFF; --shadow:0 12px 32px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.08);
+  --page:#E4E4E7; --page-fg:#3A3A3F; color-scheme:light}
+body{background:var(--page);color:var(--page-fg);font:13px/1.45 var(--ui);
+  padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:20px;font-weight:600;margin:0 0 4px;color:var(--strong)}
+h2{font-size:15px;font-weight:600;margin:48px 0 4px;color:var(--strong)}
+.lede{color:var(--muted);max-width:70ch;margin:0 0 20px}
+.wrap{max-width:1280px;margin:0 auto}
+.scroll{overflow-x:auto}
+ul.notes{color:var(--muted);max-width:80ch;padding-left:18px;margin:12px 0 0}
+ul.notes li{margin:4px 0}
+ul.notes b{color:var(--fg);font-weight:600}
+
+/* window */
+.win{position:relative;width:1240px;height:760px;background:var(--ground);border-radius:10px;display:grid;
+  grid-template-columns:272px 1fr;grid-template-rows:1fr 26px;overflow:hidden;color:var(--fg);
+  box-shadow:0 0 0 1px var(--line-2)}
+.side{grid-row:1;display:flex;flex-direction:column;min-width:0;padding:8px 6px 0 8px}
+.card{grid-row:1;margin:6px 6px 0 0;background:var(--card);border-radius:8px;border:1px solid var(--line);
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative}
+.status{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 12px;font-size:12px;color:var(--muted)}
+.status .sp{flex:1}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.dot.ok{background:var(--ok)} .dot.bad{background:var(--danger)} .dot.idle{background:transparent;box-shadow:inset 0 0 0 1.5px var(--faint)}
+.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* sidebar */
+.rail{display:flex;gap:2px;padding:0 0 6px}
+.rail b{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.rail b.on{background:var(--selected);color:var(--strong)}
+.rail .sp{flex:1}
+.head{display:flex;align-items:center;height:30px;padding:0 6px;font-weight:600;color:var(--strong);font-size:13px}
+.head .sp{flex:1}
+.ghost{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.ghost:hover{background:var(--hover)}
+.search{margin:2px 0 8px;height:28px;border-radius:6px;background:var(--hover);display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--faint)}
+.search kbd{margin-left:auto;font:11px var(--ui);color:var(--faint)}
+.tree{display:flex;flex-direction:column;gap:1px}
+.row{height:26px;display:flex;align-items:center;gap:7px;padding:0 6px;border-radius:6px;color:var(--fg);white-space:nowrap;position:relative}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--selected);color:var(--strong)}
+.row .tw{width:12px;color:var(--faint);font-size:10px;text-align:center}
+.row .meta{margin-left:auto;font-size:12px;color:var(--faint)}
+.row .meta.bad{color:var(--danger)}
+.row .acts{margin-left:auto;display:flex;gap:2px}
+.row .acts span{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:var(--muted)}
+.row .acts span:hover{background:var(--hover);color:var(--strong)}
+.logo{width:16px;height:16px;flex:none}
+.logo.pg{background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAG+0lEQVRYhbWWe1TT5xnHPwFyDyFcEhJA8MLFSxWrTtDatZvaWees6+ZmdaNnMrW7dM457dHe1h7b1TO3tqud8+gUj7a2tj1SLUIBlcvwUinECogg8RLCJVwkJARISLI/hCzID/WP+j0n5+T3XL7P9/097/s+PxHfPsYAMUAEYAcagZuAVyhYJGBLADLlcvnj8fHx8UBQR0dHc3t7exVgBPIGi6xLSUmZqVarY1wuV6/JZGqJioqKSEtL08fExhGtj8Fht3HN1EBxcXGz2Ww+AuwYFDSqgHXz5s3756uvvyHR6g00tdnw4SMiVEGoQkp1VRV5OceI1hv4xbOrMVu76O51oZSJidVqmDZxAtWmJg4UGHH2u5BLxBg0ctKT9Tht7Wxc//ueqqqqjcBuIQHPrs5csz/zdxtEf88u50brreGvSgQTx+h47/mlHMw7z+HiGlwDnmExunAVyx+bRup4A9sOneSmtcvvS4yNZOOyWbz/j+0cyNq/GfgbQPCgPzQpKenE9nd2KjbsOUlnt1OoXWQu/g755fUcLrqEx+sb4e/pc3Gh1kzNDStvZC6i+norHYNcnfZeCozX2bR2FZ2tTQuvXKn9L3AtaDD3qfV/+nPkgZM1uNyeEcQAY/XhJOjC+azkkqA/EA1NHWzc9QWvZiwgKkzpt7vcHl4/XMbmrS8BrAAYEvDonLnzKK+zjEr6xKxkPiu9d/EhtHTa2fFJCVtXfX+YvcvRS2hoGEB0oID4ELFkRE8DMXdKAmdrbt63AICKOgv97gGmJ8YMs3t9PgBxoADZyI7+H+KQYHyAs8+FNkzJpHgdMknIXYvrNCoWzkzCbO1icdpEv10iDmbA1Q9gARhicQYJ3QiDiA5XoVZIyXrhZ3Q5+mi39TBtgoEte3JpaOoYET93SgLPLZ3DxYYmbtl7MUSG+n3JcVoufvMNQF3gG7jS47Ajl4oFBUjFITj73WzZk8um3Tk4+118dMpIxhMzBOOfmT+dHUeKCVPKKL5owubo8/umjdNxpuQ0wLlAAbW1tZcZGx0uSOge8HCztYvmTjvuAQ87j54hu6yasfoIwXifF643d/LK/nw0Kjntth6/Lz1Zz4mcL7rvFFB+pqSI1PHRgoQer4/ggB65Bjx4vT5EIuG+Vd9oZUZyHABy6e23BxChVoC7l5aWlhzAFSjAWFRUZHt4XKQgoUouwdHrEliq8NY9VXHVv/G6nf2EKWUALJmdTNbe3QAHh2KHBHjr6+uLDOEqggR2o0oupdvZP8IuFAtQb2lHJZcQr9Pg6HWhkEkIDgpifmo8hz/8oBHIv1MAwOnKykpS4rQjCwnU0WlU3HL0CgoA2JvzFc8tTafP5UYmCeEHs5LIOZ6Nw+H4K+C/cAIF5Gd/+jGPTo4dQVbX2E7qBMMw25I5kygorx9VQEW9BblUzJOzU2jr6mH5vGR2vPVmI/CfYYsL+H85N/dE9SOT40aQ2Xr6uGK2snL+dOD2ZJw/I5EvL9SNKgBg1+dnWbskDY1SwpEPD9LW1rYNGNbL4MAHt9utTp8zZ4FbGkZzh30YWeXVZravXcT0sZEkjdGjkEo4ZWzAfZfru6PbSaRawYxxUaxY/rTP4/H4FArFBrlcvqm/v78PqLizu9qpU6ea3937gXTTvtN+o0gEL638LiXHP6Lwy1z+8tprTHo4HVFQMH/ceYy2gHMeiLkPJfDrxbNpbGolQafG0eNEJpeTGB9DmDq0wePxJAbfkeO0Wq26Hy1ZnOaVqjG32QBYt3gmbXVfc/TTIyz78dPMeuRx/vCvPMQhwRgi1Vy+aRUUsPyxVE6cr+VA4UXKaptwuGBibDgvv7gVY2XFu0Cx0DkK1el0lwqKShMOldSTZNAQ6mpDIZehiDSQX3mDsppGHhqn583VC9iX9zUfFwmP6bcyFyL19KBUKmlttVJWcpqsfXt7LBbLK8DbgG+0EZSu1WpzX9j6sqah4Sr/fv+9xp8/sypu85YXEUtkiEQ+aqqqMJafQz5uJtnljYIke9f/kNmpk2643e5CoAMoBwoA/7faXWYgOuAng4lHgWXAL4Ekbn9un8nIyFifmL6Izy+2CRLsW/8kqZOTs4BfjVbkbkPdCuwKeP5k8OeHSCR63jvgDkIASpkE261OCFitEAST7xdut7tXHHLnPr6NmEg1JlMDQMsDE2C3222aUJWgT6+RY6qvA7j8wARYLJbaWG2YoG9KjIoLF74aAEofmACj0Zg3Pk7nH7dD0GmUzEqOobS09BhwSzj7NoQbeJ/w+XzXGs3m327buEbsHBARp1WzaJqejO9N4jdr13SYTKafco9NeLdjeL94KjU19dCKlatUXo+H8+fOugoLC487nc5NwLV7JX8bAgDCgdmAE6gAhIeDAP4HGSGks5Neqg8AAAAASUVORK5CYII=) center/contain no-repeat}.logo.mg{background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAH7UExURQAAAGaZZl+zT0ujOWGzTWCyT0miOjOZM2KxU0mjOkWgNwD/AFmxQ1iwSUqiPEagN4CAgFevR1+xTkujPEegOE+rQVatR1ywTEukO0agN0ObN0CfQE+qQVOsRFqvSEujPEagOEmoPk+qQE+qQleuR2CxTkykPEagN0mgOkqmPE2pQFWuRk2kPUahN0ejM0qnPEqoPVKtRVivSE2kPUahN0agNkCAQESmOEimOUqnPE6pQVCrQUyjPUScNUOcNUOZNUSZM0WlOEelOE2pP1WtRkmgOkSZNESlN0mnPEugOkOaNEWlOUimOk6pQE+qQleuRkqfO0OZNEWlOEamOUqhO0OZNEWkOEqmPEmgO0OZNEalOEmnPEqnPE+rQUigOkOZNESmOEalOU2pQEigOUKZNEanOUyoPkeeOkOXNEGWNECUM0CUM0CTMj+TM0WlOEmnO0+pQESaOECUM0CPMESlN0alOUyqPkSaN0GUNEWlOEqnPEunPUOXNUCUMz6TM0SlN0WlOEinO0qnPEKWNkCVM0akOEemOk2nPlSYQkCUM0CVK1WqVUWlOFqoSWmdU0CUMz6TNkm2SUWmOG+oWo2odECUM0GWNJisfby8omqfYLezl8XEqMbGqs3NtcrKudzcyObm2WCyT0agN1euR0+qQUOZNEqnPEWlOECUMxR6MmUAAAChdFJOUwAFXjoy7roFNOWeARfH4oMCvNveVl7Kv9vsFwjgxN7ZnFvy8ffY1/sjvsTJ1ooZ5MrE4tTuwQRWv/nx8rXC0Os8jdXDyM6Ar+LNq8vA7vP2zMrS18vOyODKz6W/+u/JtHvXw8uOOsrCycDE1vNV3r/uzfgQdNjC1p7i3c3d/C1P/r/955eS2ffj1wwDqsrQ5CEHsbi13yeNsxhRli2KHYoUApXm0AAAAAFiS0dEAIgFHUgAAAAHdElNRQfqCw4REypLtJVlAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTExLTE0VDE3OjE5OjQyKzAwOjAwUU0MXwAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMS0xNFQxNzoxOTo0MiswMDowMCAQtOMAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTEtMTRUMTc6MTk6NDIrMDA6MDB3BZU8AAABVUlEQVQ4y4XR1W7DQBBG4S2klDIzMzMzM3NTZmZmZmaud51MHrOO71qNnf9udT5pJJuQvzMgemZoJN+NFSamct1MwZlbKKW7pRXHWVMbyW5rx+w5B0odpYCTM3PhXCl1c8e7h6cX8+Z8KKW+OPDzDwhkQcECCAlFQVg4H8FcIgVAo7AeHRPLx7H4BKEnJiUjICU1LT0jkGVmZeeo1bkIyMvXFPCFrEitWzECSqA0lvdiZSIoR0AFVKZVVdfUiqAOAfXQoLvRKIImBDQDtAg3WkXQhoB2gA5VZ0aXCLoR0APQq+nj+0UwgIBBEG4M8cMjo2PjE5MIUE4BTKtmZrXC5uaxb70AsKhZWtaBFfRneawCrK1vCH1zCwVkewd29/YFcEAkdghHxyda7emZFDi/gMsr7fUNkdzt3f3D4xOR2fnzyyuR3du7fCcfn3rA17ceQH7+vX8BslSC23LUhfEAAAAASUVORK5CYII=) center/contain no-repeat}.logo.my{background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAEwUlEQVRYhcXWbWiVZRzH8e//unfO2VmaTbepFFZURCYimIVoOT3HJ0SUwi1r7iFDC0KLmduZEcdItyk4Q7AmqTvHdLZVvomm7sEZma/MCkx7UkxfOPOpOfd0zn39eyEDEW1nm9rv3cV1/398rosb7lsCxZHdwBRjRK3qGaOU1Zfl7eEeRYKhyFWgVUAUMoCrICfjrpnXvC7n7F0HBEKRbhHZ6rNOSbfEwqpkKWa4oC0YYqheE+SguvJRw7rc43caYEDPo5rdrnZUfWn+cjXecQY9LBBHSULIUFgqRpuDocje2aFt6XcSINOKIrPF8LmBCzGfHd0cLujs2ZwbrkzpiHnHqjWFokxGyABaFEKNpXmROwEwTeV5dSLUKjyY1O1s6NkIhiLbOruSN1z+u/tIY2neAuO4z6rSDJoisDFYEtm6YEGNM2AAwLUO/1so57C8lBmuGQSgSLuFxUNTfUsA9q957UxjWV5AVUqAbqwsvPRY57cT36nxDxhwuCKrQ4zUqmiqE2/PBvC2XSk0aKsjeuzGgcayvM02bmaLcEVEJ6Qkt+/LDB9IGhAAQNT91ECbxOVNgLpNy7raXfeRvWUFzTcPNa1f9EPc2unABVHzjKf7dE1/AXLjYnooclwhPR63Y5rXF5zrbTi4KjpZrH6liBdjVzasyd/SV4C5caHCemCQJ8lsSmS4YU3ud4iWi6jgsjpYFB01IEDq7/6IwmmrzJxRtP3lRArq1+ZtUOUkIiNEtHpAgNraLNdakyWGLhV5L7EKUddqDmiLCk9ML9k+rt8AAAcdjGoKIr8mWnKgPP8YyAkgHcz7AwIgdpYgSYhu7kuRVflAhEtWmThjRTSj3wAxkglca+tI+b4vgKay3CbgvIEM67Wr+w2wygjgn8MVWR0AwaLoqMzCXWmJlFlLWKENZF6wqHJIvwAioCIKkBneniyGg0me+CeJlD2ffKpW4BJW03D87/YPoMRQkgGSOp1CVTtSsZPmFO9M7a0sHA5bi1YoEsdqwaSVWwf3GaAqx0AHTS2qehrhRUS8YmRol8RXJnIib1trpRFaENL9judQsKRqTp8AxupuFJ9j5A3QNOCKqnSAFARCkWG9Aeo2LesSRxarclHQJ1GqAyXRE9NWRecmBBhyyr8HOAe8KuAHuhzDx6g+YJSNvQEA9n+Y2+Qm26dcV5Yj8qeg6cZqdbC46ouez31P5FYF00uqAqpSDdwP8nND6aLngqHofoFpoC/Ul+YfSgTSk0Dos9EGt0bhceCso2bWvrJFf9zyBgDq1+Y3WpM0AUt23Jc8DURNTOYr+qMitTeforc0lub8EvONGmegAnSka+zRqcU7x9/2Bm6X8UsqPanDfDVghl2+2BE4smVprLeZGSui96lHAuAuVGSMwHBVBqloq9vtHdMnwPWoBEPRtar4G8vy3v6vJ8PhsDnU9ehZhftB/cBFIAamE+Fo3Ou+3g9A3xIsrjqgIlNEtVXFyXd9D33dHJ4a79m/5TtwJ2PiJluQUyIyWNRWOl1/rb7xb/qu3wBAZuGuNMcT+xLDWBSfCD95vM7MunBO6z0B9GRGaMd8F1suqg8j5jdP25UJ9xRwPSqB4sgrIrIF1aP/A+B6ZpbsGOmq+82/igMASRys5dMAAAAASUVORK5CYII=) center/contain no-repeat}.logo.sq{background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAADhElEQVRYhbWWT0xcVRTGf+e9YYahSA3EYuKkYvwTUzY2aWP8E7ts4tJUNzZ10cQYu+jKJl20mapxYVywqYkm9V9tiU7U1mI0RmmjQSiKiCg2xSKpCIRSQBymM2/evcdFp/BmgKHMm57kZuad+b73fe+cO+9c4daH8MjT+0BeBJqBdrxrB+g7kwGILMKSZ2vrbcNe62iro+pWQ9nms/nMuTfvQ83OQHofsfjtwO7r7gBQaXql/+xT2+/csbkxjoqGV1f09SOHhtIzV1oD2QwQBVwi2sz3qSsRgNuSvfc/1NK0Y8td9eGFC/HOsQ9GSsSnEOZQHgDAOI8CpyMAvqlpikYcsnlbFfGe3oH04PnvWgKpa8BXKHuWUhqBwB4wVslVwYDn5ek4eWweCJazDdhfjNTZIgO+VXJ+eAMdn3eMmXw2EUh9hnIPQl1QnWj+5yIDxoSvwHx6QX/r+jr45JMo7yKcLoH2c+7UXJGBalTg2y87/lbVzYsJlUOIPQwiRUDh5I2vJXvAVCzuG5/Rge7aJXEGEHsVZFsJ1COvJ5YZ8EO2YLC/76oaf9NiwpEDKK8uR8pxfvx4cpkBE7IFF3o6Z4CmwmUnah2Q7SUwH/w3gomqVMDL5cjOTQV6TxsiB1eAvkX3JxdWNhDiPTA6fHEeaChc/ok4Y2CfKIHN4rnJUm5VWjB5aXB6yYAcBX1hOUpepq99elUDFbfAKoHRlSGS/wg/MhxAjAPv4208uhK9qAWVzIJ/p/7JpidGBDAI3+DXPA66AbgE8imiY5ia9+h7O1/WgLGWnL/+90DO86zJ/tcCZLByBtFdwALQAPoSymHOn5hfjR+6BdN/dI1JTSyu+VyCiN+JcduADdeX/kCC18rxQ0/D3PTlWrV+DGEY624tiAPMYdhNKlW2rKFnQXTTvX5ufOgOlC+AnYUz1hToc/Sm/lqLXzwNzepHMS35vBFO8xaP8SHB0R5U9gOnQPfSnZq5mQdwyv2ogAVMYNmSJY2JuwGLlQmQX0jorpsVX9HASoLljqjiRuOIexmXNAvR59fq+aoGLOAHBNdzLnbrG0eY0y5+Pb6wHvEiA6EivnGW31NeJVQHQF2ZCGUgWpeplOoAZJNbR0E/rPgmjltxJRf/hgtHtu2pS/7ULtZpBV3XDU1mJlapgerEY888WSm1OpvQ4PHwsw1rA2+VgUysG8d7sBLq/wddsVTDOG+ZAAAAAElFTkSuQmCC) center/contain no-repeat}
+.grp{font-size:12px;color:var(--faint);padding:10px 6px 4px}
+.ind{padding-left:24px}.ind2{padding-left:42px}
+
+/* hover card */
+.hc{position:absolute;z-index:5;width:340px;background:var(--pop);border-radius:8px;box-shadow:var(--shadow);padding:12px;color:var(--fg)}
+.hc .t{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--strong)}
+.hc .t .sp{flex:1}
+.hc .t small{font-weight:400;color:var(--faint);font-size:12px}
+.hc pre{margin:8px 0 10px;font:12px/1.5 var(--mono);color:var(--muted);white-space:pre-wrap;background:var(--hover);border-radius:6px;padding:8px}
+.hc .b{display:flex;gap:6px}
+.btn{height:26px;padding:0 10px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--fg);background:var(--raised)}
+.btn.pri{background:var(--accent);color:#0B0C0D}
+.btn.gh{background:transparent;color:var(--muted)}
+
+/* document card */
+.top{height:38px;display:flex;align-items:center;gap:6px;padding:0 8px 0 14px;border-bottom:1px solid var(--line);flex:none}
+.crumb{display:flex;align-items:center;gap:6px;color:var(--muted);white-space:nowrap}
+.crumb b{font-weight:500;color:var(--strong)}
+.crumb i{font-style:normal;color:var(--faint)}
+.top .sp{flex:1}
+.chip{height:24px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.chip:hover{background:var(--hover)}
+.run{height:26px;padding:0 10px 0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--strong);background:var(--raised);font-size:12.5px;font-weight:500}
+.run kbd{font:11px var(--ui);color:var(--faint)}
+.ed{flex:1 1 52%;font:13px/21px var(--mono);padding:12px 0;display:grid;grid-template-columns:48px 1fr;overflow:hidden}
+.ln{color:var(--faint);text-align:right;padding-right:16px;opacity:.7}
+.code{color:var(--fg);white-space:pre}
+.k{color:var(--kw)}.s{color:var(--str)}.n{color:var(--num)}.c{color:var(--faint)}
+.res{flex:1 1 48%;border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.rbar{height:34px;display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;color:var(--muted);font-size:12px;flex:none}
+.rbar .ok{color:var(--ok)}
+.rbar .sp{flex:1}
+.seg{display:inline-flex;background:var(--hover);border-radius:6px;padding:2px}
+.seg span{padding:2px 8px;border-radius:4px;font-size:12px}
+.seg.lay span{display:grid;place-items:center;padding:2px 5px}.seg span.on{background:var(--raised);color:var(--strong)}
+table{border-collapse:collapse;width:100%;font:12.5px var(--mono);color:var(--fg)}
+th{font:500 12px var(--ui);color:var(--muted);text-align:left;height:28px;padding:0 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{height:26px;padding:0 12px;white-space:nowrap;border-bottom:1px solid var(--line)}
+tr:nth-child(even) td{background:var(--hover)}
+td.num{text-align:right;color:var(--num)} td.nul{color:var(--faint);font-style:italic}
+tr.act td{background:var(--accent-wash)}
+
+.split{flex:1;display:flex;min-height:0}.res.rgt{border-top:0;border-left:1px solid var(--line);flex:1 1 50%;min-width:0}
+/* welcome */
+.wel{flex:1;display:grid;place-items:center}
+.wbox{width:560px}
+.wbox h3{font-size:22px;font-weight:600;color:var(--strong);margin:14px 0 4px;letter-spacing:-.01em}
+.wbox p{color:var(--muted);margin:0 0 22px}
+.mark{width:36px;height:36px;border-radius:9px;background:var(--raised);display:grid;place-items:center;color:var(--strong)}
+.wl{display:flex;flex-direction:column;gap:1px;margin-bottom:22px}
+.wl .row{height:32px}
+.wl kbd{margin-left:auto;font:12px var(--ui);color:var(--faint)}
+.wsec{font-size:12px;color:var(--faint);margin:0 0 6px 6px}
+.ver{display:flex;gap:14px;font-size:12px;color:var(--faint);margin-left:6px}
+.ver a{color:var(--accent);text-decoration:none}
+
+/* states strip */
+.states{display:grid;grid-template-columns:repeat(2,minmax(0,300px));gap:16px}
+.pane{background:var(--ground);border-radius:10px;padding:10px 8px;box-shadow:0 0 0 1px var(--line-2);color:var(--fg)}
+.pane .cap{font-size:12px;color:var(--faint);margin:0 6px 6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin 1s linear infinite;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.tokens{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;max-width:960px}
+.tok{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--page-fg)}
+.tok span{width:34px;height:34px;border-radius:8px;box-shadow:0 0 0 1px var(--line-2);flex:none}
+.tok code{font:11.5px var(--mono);color:var(--muted);display:block}
+</style>
+<style>
+/* Additions for the surface overhaul. Same tokens as the shell board; nothing here adds a color. */
+.tag{height:18px;padding:0 6px;border-radius:4px;display:inline-flex;align-items:center;font-size:11px;font-weight:600}
+.tag.danger{background:var(--danger-wash);color:var(--danger)}
+.tag.warn{background:rgba(255,194,61,.12);color:var(--warn)}
+.tag.neutral{background:var(--hover);color:var(--muted)}
+.top .state{color:var(--faint);font-size:12px}
+.mono{font-family:var(--mono)}
+.faint{color:var(--faint)} .muted{color:var(--muted)} .strong{color:var(--strong)}
+.gi{width:14px;height:14px}
+
+/* result bar and grid */
+.rbar .meta{color:var(--muted)}
+.rbar .seg span{color:var(--muted)}
+.rbar .seg span.on{color:var(--strong)}
+.gh{font:500 12px var(--ui);color:var(--muted)}
+.gh .ty{font:11px var(--mono);color:var(--faint);margin-left:6px}
+th.r,td.r{text-align:right}
+td.rn,th.rn{width:44px;color:var(--faint);text-align:right;padding-right:10px;font-size:11.5px}
+tr.act td.rn{color:var(--strong)}
+td.cell{box-shadow:inset 0 0 0 1px var(--accent)}
+td.nl{color:var(--faint);font-style:italic}
+th .sort{color:var(--strong);margin-left:4px;font-size:11px}
+
+/* inspector beside the grid */
+.gridwrap{flex:1;display:flex;min-height:0}
+.gridwrap .g{flex:1;overflow:hidden;min-width:0}
+.insp{width:280px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.insp .ih{height:34px;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;color:var(--strong);font-weight:500;flex:none}
+.insp .ih .sp{flex:1}
+.insp .f{padding:6px 12px;display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:baseline}
+.insp .f .k{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.insp .f .v{font:12px var(--mono);color:var(--strong);word-break:break-all}
+.insp .f .v.nl{color:var(--faint);font-style:italic}
+.insp pre.v{margin:0;background:var(--hover);border-radius:6px;padding:6px 8px;white-space:pre-wrap;color:var(--fg);font:12px/1.5 var(--mono)}
+
+/* popovers */
+.pop{position:absolute;z-index:6;background:var(--pop);border-radius:8px;box-shadow:var(--shadow);padding:4px;color:var(--fg)}
+.pop .pr{height:24px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:4px;white-space:nowrap}
+.pop .pr .kd{width:14px;color:var(--faint);font:11px var(--mono);text-align:center}
+.pop .pr .lb{font:12.5px var(--mono);color:var(--fg)}
+.pop .pr .dt{margin-left:auto;padding-left:16px;font-size:11.5px;color:var(--faint)}
+.pop .pr.sel{background:color-mix(in srgb,var(--accent) 55%,transparent)}
+.pop .pr.sel .lb,.pop .pr.sel .dt,.pop .pr.sel .kd{color:var(--strong)}
+.pop .doc{border-top:1px solid var(--line);margin:4px -4px -4px;padding:8px 12px;font-size:12px;color:var(--muted);max-width:340px}
+.pop .doc code{font:12px var(--mono);color:var(--fg)}
+.menu{min-width:220px}
+.menu .mr{height:26px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:4px;white-space:nowrap}
+.menu .mr .i{width:15px;height:15px;color:var(--muted)}
+.menu .mr .sc{margin-left:auto;padding-left:24px;font-size:11.5px;color:var(--faint)}
+.menu .mr.hl{background:var(--hover);color:var(--strong)}
+.menu .mr.dg{color:var(--danger)} .menu .mr.dg .i{color:var(--danger)}
+.menu .mh{font-size:12px;color:var(--faint);padding:4px 10px 4px}
+.menu .ms{height:1px;background:var(--line);margin:4px 6px}
+
+/* inline error */
+.err{margin:14px;display:flex;flex-direction:column;gap:8px}
+.err .t{display:flex;align-items:center;gap:8px;color:var(--strong);font-weight:500}
+.err pre{margin:0;background:var(--hover);border-radius:6px;padding:8px 10px;font:12.5px/1.5 var(--mono);color:var(--fg);white-space:pre-wrap}
+.err .b{display:flex;gap:6px}
+
+/* filter bar */
+.fbar{height:34px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;border-bottom:1px solid var(--line);flex:none}
+.fbar .kw{font:600 11px var(--mono);color:var(--muted)}
+.fbar .fld{height:26px;border-radius:6px;background:var(--hover);display:flex;align-items:center;padding:0 8px;font:12.5px var(--mono);color:var(--fg);min-width:0}
+.fbar .fld.ph{color:var(--faint)}
+.fbar .fld.focus{box-shadow:inset 0 0 0 1px var(--accent);background:transparent}
+
+/* right rail (builder) */
+.rail-r{width:300px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.rail-r .rh{height:38px;display:flex;align-items:center;gap:6px;padding:0 8px 0 14px;border-bottom:1px solid var(--line);flex:none}
+.rail-r .rh b{font-weight:600;color:var(--strong)}
+.rail-r .rh .sp{flex:1}
+.sec{padding:10px 12px 4px}
+.sec .sh{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.sec .sh .sp{flex:1}
+.sec .sh.kw{font:600 11px var(--mono)}
+.chiprow{display:flex;flex-wrap:wrap;gap:4px}
+.cchip{height:24px;padding:0 8px;border-radius:6px;background:var(--hover);display:inline-flex;align-items:center;gap:6px;font:12px var(--mono);color:var(--fg)}
+.cchip.off{color:var(--faint)}
+.cond{display:flex;gap:4px;align-items:center;margin-bottom:4px}
+.cond .fld{height:26px;border-radius:6px;background:var(--hover);display:flex;align-items:center;padding:0 8px;font:12px var(--mono);color:var(--fg)}
+.sqlprev{margin:4px 12px 12px;background:var(--hover);border-radius:6px;padding:8px 10px;font:12px/1.55 var(--mono);white-space:pre;color:var(--fg)}
+
+/* bottom dock: console / output */
+.dock{height:190px;flex:none;border-top:1px solid var(--line);display:flex;flex-direction:column}
+.dock .dh{height:32px;display:flex;align-items:center;gap:4px;padding:0 8px 0 10px;flex:none}
+.dock .dh .sp{flex:1}
+.dtab{height:24px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.dtab.on{background:var(--raised);color:var(--strong)}
+.dock .db{flex:1;padding:4px 14px;font:12.5px/1.6 var(--mono);color:var(--fg);overflow:hidden;white-space:pre}
+.dock .pin{height:30px;display:flex;align-items:center;gap:8px;margin:0 8px 8px;padding:0 8px;border-radius:6px;background:var(--hover);font:12.5px var(--mono);color:var(--faint)}
+
+/* result tabs (several results) */
+.rtabs{height:34px;display:flex;align-items:center;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.rtab{height:24px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.rtab small{font:11px var(--mono);color:var(--faint)}
+.rtab.on{background:var(--raised);color:var(--strong)}
+.rtab .dot{width:6px;height:6px}
+
+/* json tree */
+.jt{padding:6px 0;font:12.5px/26px var(--mono)}
+.jt .jr{height:26px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.jt .jr:hover{background:var(--hover)}
+.jt .jr.sel{background:var(--selected)}
+.jt .tw{width:12px;color:var(--faint);font:10px var(--ui);text-align:center}
+.jt .k{color:var(--strong)} .jt .c{color:var(--faint)}
+.jt .vs{color:var(--str)} .jt .vn{color:var(--num)} .jt .vb{color:var(--kw)} .jt .vz{color:var(--faint);font-style:italic}
+
+/* captions under frames */
+.compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:1240px}
+.cmp{background:var(--ground);border-radius:10px;box-shadow:0 0 0 1px var(--line-2);padding:12px;color:var(--fg);min-width:0}
+.cmp .cap{font-size:12px;color:var(--faint);margin:0 0 8px}
+.cmp .cap b{color:var(--muted);font-weight:600}
+.was{opacity:.9}
+.stripe{box-shadow:inset 3px 0 0 var(--danger)}
+.up-label{font:700 10px var(--ui);letter-spacing:.08em;text-transform:uppercase}
+.diamond{width:7px;height:7px;transform:rotate(45deg);display:inline-block;flex:none}
+table.chg{border-collapse:collapse;width:100%;max-width:1240px;font:12.5px/1.45 var(--ui);color:var(--page-fg)}
+table.chg th{font:600 12px var(--ui);color:var(--strong);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line-2);height:auto}
+table.chg td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:normal;height:auto;font:12.5px/1.45 var(--ui);background:transparent!important}
+table.chg td code{font:12px var(--mono);color:var(--muted)}
+</style>
+
+<style>
+.dash{flex:1;display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:120px 120px 28px 120px;gap:10px;padding:12px;overflow:hidden}
+.panel{border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.panel .ph{height:32px;display:flex;align-items:center;gap:6px;padding:0 6px 0 12px;font-weight:500;color:var(--strong);flex:none}
+.panel .ph .sp{flex:1}.panel .ph small{color:var(--faint);font-weight:400;font-size:12px}
+.panel .pb{flex:1;padding:0 12px 10px;min-height:0}
+.panel svg.ch{width:100%;height:100%}
+.divider{grid-column:span 12;display:flex;align-items:end;padding:0 2px 4px;color:var(--muted);font-weight:600;font-size:13px}
+.big{font:600 28px var(--ui);color:var(--strong)}
+.tl{height:44px;display:flex;align-items:end;gap:2px;padding:0 14px 6px;border-bottom:1px solid var(--line);flex:none}
+.tl i{flex:1;background:var(--line-2);border-radius:2px 2px 0 0}
+.tl i.e{background:var(--danger)}
+.lvl{display:inline-flex;align-items:center;gap:6px}
+.kv{flex:1;display:flex;min-height:0}
+.kv .keys{width:300px;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.kv .keys .row{margin:0 6px;font:12.5px var(--mono)}
+.kv .val{flex:1;display:flex;flex-direction:column;min-width:0}
+.kv .vh{height:38px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;border-bottom:1px solid var(--line)}
+.ty{font:11px var(--mono);color:var(--faint)}
+.log{flex:1;font:12.5px/24px var(--mono);overflow:hidden;padding:4px 0}
+.log .lr{display:grid;grid-template-columns:170px 58px 1fr;gap:12px;padding:0 14px;white-space:nowrap}
+.log .lr:hover{background:var(--hover)}
+.lv-e{color:var(--danger)} .lv-w{color:var(--warn)} .lv-i{color:var(--muted)}
+.itabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.itab{height:34px;padding:0 10px;display:inline-flex;align-items:center;color:var(--muted);position:relative}
+.itab.on{color:var(--strong)} .itab.on:after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px;background:var(--strong)}
+.foot{height:28px;display:flex;align-items:center;gap:14px;padding:0 14px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);flex:none}
+</style>
+<div class="wrap">
+<h1>Documents</h1>
+<p class="lede">Every other document lives in the same card with the same top row: breadcrumb on the left, the document's view switch and ghost actions on the right, then one optional bar and the content. Nothing gets its own island, header band or footer that repeats the top row. Panels inside a document (dashboard tiles) are 1 px line boxes with an 8 px radius on the card color.</p>
+
+<h2>1 · Dashboard and chart</h2>
+<div class="scroll"><div class="win">
+<aside class="side">
+    <div class="rail">
+      <b class="on" title="Connections"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></b>
+      <b title="Explorer"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></b>
+      <b title="Dashboards"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></b>
+      <b title="Audit"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></b>
+      <span class="sp"></span>
+      <b title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></b>
+    </div>
+    <div class="head">Connections<span class="sp"></span><span class="ghost">+</span></div>
+    <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Filter connections and schema<kbd>/</kbd></div>
+    <div class="tree">
+      <div class="row"><span class="tw">▾</span><span class="logo pg"></span>billing-prod<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="row ind"><span class="tw">▾</span>public</div>
+      <div class="row ind2"><span class="tw"></span>invoices<span class="meta">12.4k</span></div>
+      <div class="row ind2"><span class="tw"></span>customers<span class="meta">3.1k</span></div>
+      <div class="row ind2"><span class="tw"></span>payments<span class="meta">48k</span></div>
+      <div class="row" style="background:var(--hover)"><span class="tw">▸</span><span class="logo mg"></span>events-cluster<span class="meta bad">Failed</span><span class="dot bad" style="margin-left:8px"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo my"></span>legacy-shop<span class="dot idle" style="margin-left:auto"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo sq"></span>shop<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="grp">Staging</div>
+      <div class="row"><span class="tw">▸</span><span class="logo pg"></span>billing-staging<span class="dot idle" style="margin-left:auto"></span></div>
+    </div>
+  </aside>
+  <main class="card">
+    <div class="top">
+      <div class="crumb"><span class="logo pg"></span>billing-pg <i>›</i> <b>Revenue</b></div>
+      <span class="sp"></span>
+      <span class="chip">Last 24 h ▾</span><span class="chip">Refresh 1 min ▾</span>
+      <span class="seg"><span class="on">View</span><span>Edit</span></span>
+      <span class="ghost" title="Add panel">+</span>
+      <span class="ghost"><svg class="i gi" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></span>
+    </div>
+    <div class="dash">
+      <div class="panel" style="grid-column:span 4"><div class="ph">Open invoices<span class="sp"></span><small>now</small></div><div class="pb"><div class="big">667</div><div class="faint" style="font-size:12px">+12 since yesterday</div></div></div>
+      <div class="panel" style="grid-column:span 8;grid-row:span 2"><div class="ph">Revenue per hour<span class="sp"></span><small>amount_cents · sum</small><span class="ghost">⋯</span></div><div class="pb">
+        <svg class="ch" viewBox="0 0 600 200" preserveAspectRatio="none"><g stroke="var(--line)" stroke-width="1"><path d="M0 40H600M0 90H600M0 140H600M0 190H600"/></g><path d="M0 150 L50 140 L100 120 L150 130 L200 90 L250 100 L300 70 L350 85 L400 60 L450 75 L500 40 L550 55 L600 30" fill="none" stroke="var(--accent)" stroke-width="2"/><path d="M0 170 L50 165 L100 160 L150 150 L200 155 L250 140 L300 145 L350 130 L400 135 L450 120 L500 125 L550 110 L600 115" fill="none" stroke="var(--ok)" stroke-width="2"/></svg></div></div>
+      <div class="panel" style="grid-column:span 4"><div class="ph">Failed payments<span class="sp"></span><small>24 h</small></div><div class="pb"><div class="big" style="color:var(--danger)">3</div><div class="faint" style="font-size:12px">last at 11:42</div></div></div>
+      <div class="divider">Customers</div>
+      <div class="panel" style="grid-column:span 6"><div class="ph">New customers per day</div><div class="pb"><svg class="ch" viewBox="0 0 300 80" preserveAspectRatio="none"><g fill="var(--accent)" opacity=".85"><rect x="5" y="40" width="30" height="40" rx="2"/><rect x="45" y="30" width="30" height="50" rx="2"/><rect x="85" y="50" width="30" height="30" rx="2"/><rect x="125" y="20" width="30" height="60" rx="2"/><rect x="165" y="35" width="30" height="45" rx="2"/><rect x="205" y="25" width="30" height="55" rx="2"/><rect x="245" y="45" width="30" height="35" rx="2"/></g></svg></div></div>
+      <div class="panel" style="grid-column:span 6"><div class="ph">Active sessions<span class="sp"></span><small>inspector</small></div><div class="pb" style="padding:0"><table><tr><th class="gh">pid</th><th class="gh">user</th><th class="gh">state</th></tr><tr><td>4412</td><td>app</td><td>active</td></tr><tr><td>4418</td><td>report</td><td>idle</td></tr></table></div></div>
+    </div>
+  </main>
+  <div class="status"><span class="dot ok"></span>billing-pg<span class="sp"></span><span>Refreshed 11:58</span></div>
+</div></div>
+<ul class="notes">
+  <li><b>Dashboard.</b> Time range and auto-refresh as breadcrumb-style chips in the top row (no boxed toolbar band); View / Edit as the segmented switch; "Add panel" (sentence case, no "+" in the label) as a ghost. Panels: 1 px line, 8 px radius, 32 px title row in 500, metadata faint on the right, the panel menu as a ghost "⋯" on hover. Divider panels are a plain 600 heading, no rule or fill.</li>
+  <li><b>Chart document and chart view.</b> Same chart as the panel at full size; the axis bar becomes a row of ghost chips (X: due_on · Y: amount_cents · sum) in the result bar. Series colors are unchanged.</li>
+</ul>
+
+<h2>2 · Audit</h2>
+<div class="scroll"><div class="win" style="height:560px">
+<aside class="side">
+    <div class="rail">
+      <b class="on" title="Connections"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></b>
+      <b title="Explorer"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></b>
+      <b title="Dashboards"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></b>
+      <b title="Audit"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></b>
+      <span class="sp"></span>
+      <b title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></b>
+    </div>
+    <div class="head">Connections<span class="sp"></span><span class="ghost">+</span></div>
+    <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Filter connections and schema<kbd>/</kbd></div>
+    <div class="tree">
+      <div class="row"><span class="tw">▾</span><span class="logo pg"></span>billing-prod<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="row ind"><span class="tw">▾</span>public</div>
+      <div class="row ind2"><span class="tw"></span>invoices<span class="meta">12.4k</span></div>
+      <div class="row ind2"><span class="tw"></span>customers<span class="meta">3.1k</span></div>
+      <div class="row ind2"><span class="tw"></span>payments<span class="meta">48k</span></div>
+      <div class="row" style="background:var(--hover)"><span class="tw">▸</span><span class="logo mg"></span>events-cluster<span class="meta bad">Failed</span><span class="dot bad" style="margin-left:8px"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo my"></span>legacy-shop<span class="dot idle" style="margin-left:auto"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo sq"></span>shop<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="grp">Staging</div>
+      <div class="row"><span class="tw">▸</span><span class="logo pg"></span>billing-staging<span class="dot idle" style="margin-left:auto"></span></div>
+    </div>
+  </aside>
+  <main class="card">
+    <div class="top"><div class="crumb"><b>Audit</b><span class="faint" style="margin-left:6px">every query, hook, script and agent call on this machine</span></div><span class="sp"></span><span class="seg"><span class="on">Table</span><span>Chart</span></span><span class="ghost" title="Export"><svg class="i gi" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span></div>
+    <div class="fbar"><span class="fld ph" style="flex:1;font-family:var(--ui)">Search events…</span><span class="chip">Last 12 h ▾</span><span class="chip">Local ▾</span><span class="chip">Category: Query ▾</span><span class="chip">Level: any ▾</span></div>
+    <div class="tl"><i style="height:30%"></i><i style="height:45%"></i><i style="height:20%"></i><i style="height:60%"></i><i class="e" style="height:25%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:40%"></i><i style="height:70%"></i><i style="height:35%"></i><i class="e" style="height:15%"></i><i style="height:50%"></i><i style="height:65%"></i><i style="height:45%"></i><i style="height:30%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:40%"></i><i style="height:20%"></i><i style="height:35%"></i></div>
+    <div style="flex:1;overflow:hidden"><table>
+      <tr><th class="gh">Time</th><th class="gh">Level</th><th class="gh">Category</th><th class="gh">Actor</th><th class="gh">Summary</th><th class="gh r">Duration</th></tr>
+      <tr><td class="faint">11:58:02</td><td><span class="lvl"><span class="dot" style="background:var(--muted)"></span><span style="font-family:var(--ui)">Info</span></span></td><td style="font-family:var(--ui)">Query</td><td style="font-family:var(--ui)">User</td><td>select * from invoices</td><td class="r">12 ms</td></tr>
+      <tr class="act"><td class="faint">11:57:40</td><td><span class="lvl"><span class="dot bad"></span><span style="font-family:var(--ui);color:var(--danger)">Error</span></span></td><td style="font-family:var(--ui)">Query</td><td style="font-family:var(--ui)">User</td><td>select i.id … i.customer_</td><td class="r">23 ms</td></tr>
+      <tr><td class="faint">11:57:12</td><td><span class="lvl"><span class="dot" style="background:var(--warn)"></span><span style="font-family:var(--ui)">Warning</span></span></td><td style="font-family:var(--ui)">Connection</td><td style="font-family:var(--ui)">System</td><td>billing-pg: connection refused</td><td class="r">3.0 s</td></tr>
+      <tr><td class="faint">11:56:59</td><td><span class="lvl"><span class="dot" style="background:var(--muted)"></span><span style="font-family:var(--ui)">Info</span></span></td><td style="font-family:var(--ui)">MCP</td><td style="font-family:var(--ui)">MCP client</td><td>list_tables shop.main</td><td class="r">4 ms</td></tr>
+    </table></div>
+    <div class="foot">1-200 of 1,284 events<span class="sp" style="flex:1"></span>‹ ›</div>
+  </main>
+  <div class="status"><span class="dot ok"></span>shop<span class="sp"></span></div>
+</div></div>
+<ul class="notes">
+  <li><b>Level</b> is a dot plus the sentence-case word ("Error", "Warning") instead of the uppercase <code>ERROR</code> chip; only Error and Fatal color the word. The selected row takes the grid's accent wash, the expanded row the neutral selected wash instead of a tint wash.</li>
+  <li><b>Filters</b> are chips in one 34 px bar ("Category: Query ▾"); the "Search:", "Time:" label column goes. The timeline strip keeps its bars in the line color with errors in danger; the brush uses the selected wash. The pager stays as the only footer, because it is the control for the range.</li>
+</ul>
+
+<h2>3 · Instance inspector, key-value, log stream</h2>
+<div class="scroll"><div class="win" style="height:430px">
+<aside class="side">
+    <div class="rail">
+      <b class="on" title="Connections"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></b>
+      <b title="Explorer"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></b>
+      <b title="Dashboards"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></b>
+      <b title="Audit"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></b>
+      <span class="sp"></span>
+      <b title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></b>
+    </div>
+    <div class="head">Connections<span class="sp"></span><span class="ghost">+</span></div>
+    <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Filter connections and schema<kbd>/</kbd></div>
+    <div class="tree">
+      <div class="row"><span class="tw">▾</span><span class="logo pg"></span>billing-prod<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="row ind"><span class="tw">▾</span>public</div>
+      <div class="row ind2"><span class="tw"></span>invoices<span class="meta">12.4k</span></div>
+      <div class="row ind2"><span class="tw"></span>customers<span class="meta">3.1k</span></div>
+      <div class="row ind2"><span class="tw"></span>payments<span class="meta">48k</span></div>
+      <div class="row" style="background:var(--hover)"><span class="tw">▸</span><span class="logo mg"></span>events-cluster<span class="meta bad">Failed</span><span class="dot bad" style="margin-left:8px"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo my"></span>legacy-shop<span class="dot idle" style="margin-left:auto"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo sq"></span>shop<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="grp">Staging</div>
+      <div class="row"><span class="tw">▸</span><span class="logo pg"></span>billing-staging<span class="dot idle" style="margin-left:auto"></span></div>
+    </div>
+  </aside>
+  <main class="card">
+    <div class="top"><div class="crumb"><span class="logo pg"></span>billing-pg <i>›</i> <b>Instance overview</b></div><span class="sp"></span><span class="state">Refreshed 11:58</span><span class="ghost"><svg class="i gi" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span></div>
+    <div class="itabs"><span class="itab on">Sessions</span><span class="itab">Locks</span><span class="itab">Slow queries</span><span class="itab">Replication</span></div>
+    <div style="flex:1;overflow:hidden"><table>
+      <tr><th class="gh">pid</th><th class="gh">user</th><th class="gh">state</th><th class="gh">query</th><th class="gh r">duration</th><th class="gh"></th></tr>
+      <tr><td>4412</td><td>app</td><td>active</td><td>update invoices set status = 'paid' …</td><td class="r">2.4 s</td><td></td></tr>
+      <tr style="background:var(--hover)"><td>4418</td><td>report</td><td>idle in transaction</td><td>select sum(amount_cents) …</td><td class="r" style="color:var(--warn)">4 min</td><td><span class="btn gh" style="height:22px;color:var(--danger)">Kill</span></td></tr>
+      <tr><td>4431</td><td>app</td><td>active</td><td>select * from customers where …</td><td class="r">8 ms</td><td></td></tr>
+    </table></div>
+  </main>
+  <div class="status"><span class="dot ok"></span>billing-pg<span class="sp"></span></div>
+</div></div>
+
+<div class="scroll" style="margin-top:16px"><div class="win" style="height:430px">
+<aside class="side">
+    <div class="rail">
+      <b class="on" title="Connections"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></b>
+      <b title="Explorer"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></b>
+      <b title="Dashboards"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></b>
+      <b title="Audit"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></b>
+      <span class="sp"></span>
+      <b title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></b>
+    </div>
+    <div class="head">Connections<span class="sp"></span><span class="ghost">+</span></div>
+    <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Filter connections and schema<kbd>/</kbd></div>
+    <div class="tree">
+      <div class="row"><span class="tw">▾</span><span class="logo pg"></span>billing-prod<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="row ind"><span class="tw">▾</span>public</div>
+      <div class="row ind2"><span class="tw"></span>invoices<span class="meta">12.4k</span></div>
+      <div class="row ind2"><span class="tw"></span>customers<span class="meta">3.1k</span></div>
+      <div class="row ind2"><span class="tw"></span>payments<span class="meta">48k</span></div>
+      <div class="row" style="background:var(--hover)"><span class="tw">▸</span><span class="logo mg"></span>events-cluster<span class="meta bad">Failed</span><span class="dot bad" style="margin-left:8px"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo my"></span>legacy-shop<span class="dot idle" style="margin-left:auto"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo sq"></span>shop<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="grp">Staging</div>
+      <div class="row"><span class="tw">▸</span><span class="logo pg"></span>billing-staging<span class="dot idle" style="margin-left:auto"></span></div>
+    </div>
+  </aside>
+  <main class="card">
+    <div class="top"><div class="crumb">cache <i>›</i> db0 <i>›</i> <b>Keys</b></div><span class="sp"></span><span class="ghost">+</span><span class="ghost"><svg class="i gi" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span></div>
+    <div class="kv">
+      <div class="keys">
+        <div class="search" style="margin:8px 8px 6px">Filter keys…</div>
+        <div class="row"><span class="ty" style="width:34px">hash</span>session:4412</div>
+        <div class="row sel"><span class="ty" style="width:34px">str</span>rate:api:7</div>
+        <div class="row"><span class="ty" style="width:34px">list</span>queue:mail</div>
+        <div class="row"><span class="ty" style="width:34px">zset</span>leaderboard</div>
+        <div class="row"><span class="ty" style="width:34px">set</span>tags:invoice:88</div>
+      </div>
+      <div class="val">
+        <div class="vh"><b class="mono strong" style="font-weight:500">rate:api:7</b><span class="tag neutral">string</span><span class="faint" style="font-size:12px">TTL 54 s · 3 B</span><span class="sp" style="flex:1"></span><span class="btn gh">Edit</span><span class="btn gh" style="color:var(--danger)">Delete</span></div>
+        <pre style="margin:12px 14px;font:13px var(--mono);color:var(--fg)">"118"</pre>
+      </div>
+    </div>
+  </main>
+  <div class="status"><span class="dot ok"></span>cache<span class="sp"></span><span>1,204 keys</span></div>
+</div></div>
+
+<div class="scroll" style="margin-top:16px"><div class="win" style="height:400px">
+<aside class="side">
+    <div class="rail">
+      <b class="on" title="Connections"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></b>
+      <b title="Explorer"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></b>
+      <b title="Dashboards"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></b>
+      <b title="Audit"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></b>
+      <span class="sp"></span>
+      <b title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></b>
+    </div>
+    <div class="head">Connections<span class="sp"></span><span class="ghost">+</span></div>
+    <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Filter connections and schema<kbd>/</kbd></div>
+    <div class="tree">
+      <div class="row"><span class="tw">▾</span><span class="logo pg"></span>billing-prod<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="row ind"><span class="tw">▾</span>public</div>
+      <div class="row ind2"><span class="tw"></span>invoices<span class="meta">12.4k</span></div>
+      <div class="row ind2"><span class="tw"></span>customers<span class="meta">3.1k</span></div>
+      <div class="row ind2"><span class="tw"></span>payments<span class="meta">48k</span></div>
+      <div class="row" style="background:var(--hover)"><span class="tw">▸</span><span class="logo mg"></span>events-cluster<span class="meta bad">Failed</span><span class="dot bad" style="margin-left:8px"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo my"></span>legacy-shop<span class="dot idle" style="margin-left:auto"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo sq"></span>shop<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="grp">Staging</div>
+      <div class="row"><span class="tw">▸</span><span class="logo pg"></span>billing-staging<span class="dot idle" style="margin-left:auto"></span></div>
+    </div>
+  </aside>
+  <main class="card">
+    <div class="top"><div class="crumb"><b>/aws/lambda/billing-sync</b></div><span class="sp"></span><span class="faint" style="font-size:12px;display:inline-flex;align-items:center;gap:6px"><span class="dot ok"></span>Live</span><span class="chip">Last 15 min ▾</span><span class="ghost" title="Pause">❚❚</span></div>
+    <div class="fbar"><span class="fld ph" style="flex:1">Filter pattern, e.g. ERROR or { $.level = "error" }</span></div>
+    <div class="log">
+      <div class="lr"><span class="faint">2026-11-30 11:58:02.114</span><span class="lv-i">INFO</span><span>sync started: 41 invoices</span></div>
+      <div class="lr"><span class="faint">2026-11-30 11:58:02.380</span><span class="lv-w">WARN</span><span>customer 88 has no email, skipping receipt</span></div>
+      <div class="lr" style="background:var(--selected)"><span class="faint">2026-11-30 11:58:03.002</span><span class="lv-e">ERROR</span><span>payment gateway timeout after 3000 ms</span></div>
+      <div class="lr"><span class="faint">2026-11-30 11:58:03.010</span><span class="lv-i">INFO</span><span>sync finished: 40 ok, 1 failed</span></div>
+    </div>
+  </main>
+  <div class="status"><span class="dot ok"></span>aws-prod<span class="sp"></span></div>
+</div></div>
+<ul class="notes">
+  <li><b>Instance inspector.</b> The inspector's sections are inline tabs with a strong-color underline; row actions (Kill) appear as a ghost in the danger color on the hovered row only; long durations in the warning color.</li>
+  <li><b>Key-value.</b> The key list is a sidebar-style list inside the card (26 px rows, 6 px radius, neutral selected wash) with the type as a faint mono prefix instead of a colored chip; the value header carries name, type tag, TTL and size, and ghost Edit / Delete.</li>
+  <li><b>Log stream.</b> Level words stay as the log writes them (they are data), colored only for warn and error. "Live" is a dot plus a word. No row fills except the hovered and selected row.</li>
+</ul>
+
+<h2>4 · S3 buckets and object browser</h2>
+<div class="scroll"><div class="win" style="height:440px">
+<aside class="side">
+    <div class="rail">
+      <b class="on" title="Connections"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></b>
+      <b title="Explorer"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></b>
+      <b title="Dashboards"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></b>
+      <b title="Audit"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></b>
+      <span class="sp"></span>
+      <b title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></b>
+    </div>
+    <div class="head">Connections<span class="sp"></span><span class="ghost">+</span></div>
+    <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Filter connections and schema<kbd>/</kbd></div>
+    <div class="tree">
+      <div class="row"><span class="tw">▾</span><span class="logo pg"></span>billing-prod<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="row ind"><span class="tw">▾</span>public</div>
+      <div class="row ind2"><span class="tw"></span>invoices<span class="meta">12.4k</span></div>
+      <div class="row ind2"><span class="tw"></span>customers<span class="meta">3.1k</span></div>
+      <div class="row ind2"><span class="tw"></span>payments<span class="meta">48k</span></div>
+      <div class="row" style="background:var(--hover)"><span class="tw">▸</span><span class="logo mg"></span>events-cluster<span class="meta bad">Failed</span><span class="dot bad" style="margin-left:8px"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo my"></span>legacy-shop<span class="dot idle" style="margin-left:auto"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo sq"></span>shop<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="grp">Staging</div>
+      <div class="row"><span class="tw">▸</span><span class="logo pg"></span>billing-staging<span class="dot idle" style="margin-left:auto"></span></div>
+    </div>
+  </aside>
+  <main class="card">
+    <div class="top"><div class="crumb"><b>Buckets</b><span class="faint" style="margin-left:6px">aws-prod</span></div><span class="sp"></span><span class="faint" style="font-size:12px">12 buckets · 3 regions</span><span class="btn" style="margin-left:6px">New bucket</span><span class="ghost"><svg class="i gi" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span></div>
+    <div class="fbar"><span class="fld ph" style="flex:1;font-family:var(--ui)">Find buckets by name…</span></div>
+    <div style="flex:1;overflow:hidden"><table>
+      <tr><th class="gh">Name</th><th class="gh">Region</th><th class="gh r">Objects</th><th class="gh r">Size</th><th class="gh">Versioning</th><th class="gh">Public access</th><th class="gh">Created</th></tr>
+      <tr><td>billing-exports</td><td>eu-west-1</td><td class="r">18,204</td><td class="r">4.2 GB</td><td style="font-family:var(--ui)">On</td><td style="font-family:var(--ui)">Blocked</td><td>2024-03-11</td></tr>
+      <tr class="act"><td>invoice-pdfs</td><td>eu-west-1</td><td class="r">212,880</td><td class="r">61 GB</td><td style="font-family:var(--ui)">On</td><td style="font-family:var(--ui);color:var(--warn)">Partial</td><td>2023-09-02</td></tr>
+      <tr><td>tmp-uploads</td><td>us-east-1</td><td class="r">—</td><td class="r faint" style="font-family:var(--ui)">Calculate size</td><td style="font-family:var(--ui)">Off</td><td style="font-family:var(--ui)">Blocked</td><td>2025-01-20</td></tr>
+    </table></div>
+  </main>
+  <div class="status"><span class="dot ok"></span>aws-prod<span class="sp"></span></div>
+</div></div>
+<div class="scroll" style="margin-top:16px"><div class="win" style="height:400px">
+<aside class="side">
+    <div class="rail">
+      <b class="on" title="Connections"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></b>
+      <b title="Explorer"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg></b>
+      <b title="Dashboards"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></b>
+      <b title="Audit"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></b>
+      <span class="sp"></span>
+      <b title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></b>
+    </div>
+    <div class="head">Connections<span class="sp"></span><span class="ghost">+</span></div>
+    <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Filter connections and schema<kbd>/</kbd></div>
+    <div class="tree">
+      <div class="row"><span class="tw">▾</span><span class="logo pg"></span>billing-prod<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="row ind"><span class="tw">▾</span>public</div>
+      <div class="row ind2"><span class="tw"></span>invoices<span class="meta">12.4k</span></div>
+      <div class="row ind2"><span class="tw"></span>customers<span class="meta">3.1k</span></div>
+      <div class="row ind2"><span class="tw"></span>payments<span class="meta">48k</span></div>
+      <div class="row" style="background:var(--hover)"><span class="tw">▸</span><span class="logo mg"></span>events-cluster<span class="meta bad">Failed</span><span class="dot bad" style="margin-left:8px"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo my"></span>legacy-shop<span class="dot idle" style="margin-left:auto"></span></div>
+      <div class="row"><span class="tw">▸</span><span class="logo sq"></span>shop<span class="dot ok" style="margin-left:auto"></span></div>
+      <div class="grp">Staging</div>
+      <div class="row"><span class="tw">▸</span><span class="logo pg"></span>billing-staging<span class="dot idle" style="margin-left:auto"></span></div>
+    </div>
+  </aside>
+  <main class="card">
+    <div class="top"><div class="crumb"><b>invoice-pdfs</b> <i>›</i> 2026 <i>›</i> <b>11</b></div><span class="sp"></span><span class="seg"><span class="on">List</span><span>Tree</span></span><span class="btn">Upload</span><span class="ghost" title="New folder">+</span><span class="ghost" title="Up a level">↑</span></div>
+    <div class="fbar"><span class="fld ph" style="flex:1;font-family:var(--ui)">Filter this prefix…</span></div>
+    <div style="flex:1;overflow:hidden"><table>
+      <tr><th class="gh">Key</th><th class="gh r">Size</th><th class="gh">Class</th><th class="gh">Last modified</th></tr>
+      <tr><td><span class="faint">▸ </span>week-47/</td><td class="r faint">—</td><td></td><td></td></tr>
+      <tr><td>inv_8841.pdf</td><td class="r">84 KB</td><td style="font-family:var(--ui)">Standard</td><td>2026-11-28 09:12</td></tr>
+      <tr class="act"><td>inv_8857.pdf</td><td class="r">91 KB</td><td style="font-family:var(--ui)">Standard</td><td>2026-11-28 09:14</td></tr>
+      <tr><td>inv_8862.pdf</td><td class="r">77 KB</td><td style="font-family:var(--ui)">Glacier IR</td><td>2026-11-29 16:40</td></tr>
+    </table></div>
+  </main>
+  <div class="status"><span class="dot ok"></span>aws-prod<span class="sp"></span></div>
+</div></div>
+<ul class="notes">
+  <li><b>Buckets.</b> Bucket and region counts move from the footer into the top row as faint text; the keyboard-hint footer ("browse · details · delete empty · new") goes, its shortcuts stay in the context menu and tooltips. "New bucket" is the one raised button.</li>
+  <li><b>Object browser.</b> Breadcrumb path in the top row; List / Tree as the segmented switch; storage class in sentence case ("Standard", "Glacier IR") instead of uppercase.</li>
+</ul>
+</div>

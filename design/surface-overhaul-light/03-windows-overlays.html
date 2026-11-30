@@ -1,0 +1,479 @@
+<title>DBFlux Windows and overlays</title>
+<script>document.documentElement.dataset.theme="light"</script>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: sidebar and status bar sit on the window ground; the document is one rounded card inset by 6px. */
+:root{
+  --ground:#191A1B; --card:#121314; --raised:#232425; --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.11);
+  --strong:#E4E4E6; --fg:#CCCCCF; --muted:#8E8F94; --faint:#6A6B70;
+  --hover:rgba(255,255,255,.04); --selected:rgba(255,255,255,.07);
+  --accent:#7AA2F7; --accent-wash:rgba(122,162,247,.14);
+  --ok:#7BE0A0; --warn:#FFC23D; --danger:#FF6B5E; --danger-wash:rgba(255,107,94,.10);
+  --kw:#C792EA; --str:#C3E88D; --num:#F78C6C;
+  --pop:#1E1F20; --shadow:0 12px 32px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.08);
+  --page:#0E0F10; --page-fg:#CCCCCF;
+  --ui:"Inter","Ubuntu","Noto Sans",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){
+  --ground:#F3F3F4; --card:#FFFFFF; --raised:#E9E9EB; --line:rgba(0,0,0,.08); --line-2:rgba(0,0,0,.12);
+  --strong:#18181B; --fg:#3A3A3F; --muted:#6E6E76; --faint:#9A9AA2;
+  --hover:rgba(0,0,0,.04); --selected:rgba(0,0,0,.065);
+  --accent:#3E6FD8; --accent-wash:rgba(62,111,216,.12);
+  --ok:#1F9D55; --warn:#B7791F; --danger:#D64235; --danger-wash:rgba(214,66,53,.08);
+  --kw:#8E44AD; --str:#3F7F2A; --num:#B5531F;
+  --pop:#FFFFFF; --shadow:0 12px 32px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.08);
+  --page:#E4E4E7; --page-fg:#3A3A3F; color-scheme:light}}
+:root[data-theme="light"]{
+  --ground:#F3F3F4; --card:#FFFFFF; --raised:#E9E9EB; --line:rgba(0,0,0,.08); --line-2:rgba(0,0,0,.12);
+  --strong:#18181B; --fg:#3A3A3F; --muted:#6E6E76; --faint:#9A9AA2;
+  --hover:rgba(0,0,0,.04); --selected:rgba(0,0,0,.065);
+  --accent:#3E6FD8; --accent-wash:rgba(62,111,216,.12);
+  --ok:#1F9D55; --warn:#B7791F; --danger:#D64235; --danger-wash:rgba(214,66,53,.08);
+  --kw:#8E44AD; --str:#3F7F2A; --num:#B5531F;
+  --pop:#FFFFFF; --shadow:0 12px 32px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.08);
+  --page:#E4E4E7; --page-fg:#3A3A3F; color-scheme:light}
+body{background:var(--page);color:var(--page-fg);font:13px/1.45 var(--ui);
+  padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:20px;font-weight:600;margin:0 0 4px;color:var(--strong)}
+h2{font-size:15px;font-weight:600;margin:48px 0 4px;color:var(--strong)}
+.lede{color:var(--muted);max-width:70ch;margin:0 0 20px}
+.wrap{max-width:1280px;margin:0 auto}
+.scroll{overflow-x:auto}
+ul.notes{color:var(--muted);max-width:80ch;padding-left:18px;margin:12px 0 0}
+ul.notes li{margin:4px 0}
+ul.notes b{color:var(--fg);font-weight:600}
+
+/* window */
+.win{position:relative;width:1240px;height:760px;background:var(--ground);border-radius:10px;display:grid;
+  grid-template-columns:272px 1fr;grid-template-rows:1fr 26px;overflow:hidden;color:var(--fg);
+  box-shadow:0 0 0 1px var(--line-2)}
+.side{grid-row:1;display:flex;flex-direction:column;min-width:0;padding:8px 6px 0 8px}
+.card{grid-row:1;margin:6px 6px 0 0;background:var(--card);border-radius:8px;border:1px solid var(--line);
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative}
+.status{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 12px;font-size:12px;color:var(--muted)}
+.status .sp{flex:1}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.dot.ok{background:var(--ok)} .dot.bad{background:var(--danger)} .dot.idle{background:transparent;box-shadow:inset 0 0 0 1.5px var(--faint)}
+.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* sidebar */
+.rail{display:flex;gap:2px;padding:0 0 6px}
+.rail b{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.rail b.on{background:var(--selected);color:var(--strong)}
+.rail .sp{flex:1}
+.head{display:flex;align-items:center;height:30px;padding:0 6px;font-weight:600;color:var(--strong);font-size:13px}
+.head .sp{flex:1}
+.ghost{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.ghost:hover{background:var(--hover)}
+.search{margin:2px 0 8px;height:28px;border-radius:6px;background:var(--hover);display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--faint)}
+.search kbd{margin-left:auto;font:11px var(--ui);color:var(--faint)}
+.tree{display:flex;flex-direction:column;gap:1px}
+.row{height:26px;display:flex;align-items:center;gap:7px;padding:0 6px;border-radius:6px;color:var(--fg);white-space:nowrap;position:relative}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--selected);color:var(--strong)}
+.row .tw{width:12px;color:var(--faint);font-size:10px;text-align:center}
+.row .meta{margin-left:auto;font-size:12px;color:var(--faint)}
+.row .meta.bad{color:var(--danger)}
+.row .acts{margin-left:auto;display:flex;gap:2px}
+.row .acts span{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:var(--muted)}
+.row .acts span:hover{background:var(--hover);color:var(--strong)}
+.logo{width:16px;height:16px;flex:none}
+.logo.pg{background:url(data:image/png;base64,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) center/contain no-repeat}.logo.mg{background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAH7UExURQAAAGaZZl+zT0ujOWGzTWCyT0miOjOZM2KxU0mjOkWgNwD/AFmxQ1iwSUqiPEagN4CAgFevR1+xTkujPEegOE+rQVatR1ywTEukO0agN0ObN0CfQE+qQVOsRFqvSEujPEagOEmoPk+qQE+qQleuR2CxTkykPEagN0mgOkqmPE2pQFWuRk2kPUahN0ejM0qnPEqoPVKtRVivSE2kPUahN0agNkCAQESmOEimOUqnPE6pQVCrQUyjPUScNUOcNUOZNUSZM0WlOEelOE2pP1WtRkmgOkSZNESlN0mnPEugOkOaNEWlOUimOk6pQE+qQleuRkqfO0OZNEWlOEamOUqhO0OZNEWkOEqmPEmgO0OZNEalOEmnPEqnPE+rQUigOkOZNESmOEalOU2pQEigOUKZNEanOUyoPkeeOkOXNEGWNECUM0CUM0CTMj+TM0WlOEmnO0+pQESaOECUM0CPMESlN0alOUyqPkSaN0GUNEWlOEqnPEunPUOXNUCUMz6TM0SlN0WlOEinO0qnPEKWNkCVM0akOEemOk2nPlSYQkCUM0CVK1WqVUWlOFqoSWmdU0CUMz6TNkm2SUWmOG+oWo2odECUM0GWNJisfby8omqfYLezl8XEqMbGqs3NtcrKudzcyObm2WCyT0agN1euR0+qQUOZNEqnPEWlOECUMxR6MmUAAAChdFJOUwAFXjoy7roFNOWeARfH4oMCvNveVl7Kv9vsFwjgxN7ZnFvy8ffY1/sjvsTJ1ooZ5MrE4tTuwQRWv/nx8rXC0Os8jdXDyM6Ar+LNq8vA7vP2zMrS18vOyODKz6W/+u/JtHvXw8uOOsrCycDE1vNV3r/uzfgQdNjC1p7i3c3d/C1P/r/955eS2ffj1wwDqsrQ5CEHsbi13yeNsxhRli2KHYoUApXm0AAAAAFiS0dEAIgFHUgAAAAHdElNRQfqCw4REypLtJVlAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTExLTE0VDE3OjE5OjQyKzAwOjAwUU0MXwAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMS0xNFQxNzoxOTo0MiswMDowMCAQtOMAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTEtMTRUMTc6MTk6NDIrMDA6MDB3BZU8AAABVUlEQVQ4y4XR1W7DQBBG4S2klDIzMzMzM3NTZmZmZmaud51MHrOO71qNnf9udT5pJJuQvzMgemZoJN+NFSamct1MwZlbKKW7pRXHWVMbyW5rx+w5B0odpYCTM3PhXCl1c8e7h6cX8+Z8KKW+OPDzDwhkQcECCAlFQVg4H8FcIgVAo7AeHRPLx7H4BKEnJiUjICU1LT0jkGVmZeeo1bkIyMvXFPCFrEitWzECSqA0lvdiZSIoR0AFVKZVVdfUiqAOAfXQoLvRKIImBDQDtAg3WkXQhoB2gA5VZ0aXCLoR0APQq+nj+0UwgIBBEG4M8cMjo2PjE5MIUE4BTKtmZrXC5uaxb70AsKhZWtaBFfRneawCrK1vCH1zCwVkewd29/YFcEAkdghHxyda7emZFDi/gMsr7fUNkdzt3f3D4xOR2fnzyyuR3du7fCcfn3rA17ceQH7+vX8BslSC23LUhfEAAAAASUVORK5CYII=) center/contain no-repeat}.logo.my{background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAEwUlEQVRYhcXWbWiVZRzH8e//unfO2VmaTbepFFZURCYimIVoOT3HJ0SUwi1r7iFDC0KLmduZEcdItyk4Q7AmqTvHdLZVvomm7sEZma/MCkx7UkxfOPOpOfd0zn39eyEDEW1nm9rv3cV1/398rosb7lsCxZHdwBRjRK3qGaOU1Zfl7eEeRYKhyFWgVUAUMoCrICfjrpnXvC7n7F0HBEKRbhHZ6rNOSbfEwqpkKWa4oC0YYqheE+SguvJRw7rc43caYEDPo5rdrnZUfWn+cjXecQY9LBBHSULIUFgqRpuDocje2aFt6XcSINOKIrPF8LmBCzGfHd0cLujs2ZwbrkzpiHnHqjWFokxGyABaFEKNpXmROwEwTeV5dSLUKjyY1O1s6NkIhiLbOruSN1z+u/tIY2neAuO4z6rSDJoisDFYEtm6YEGNM2AAwLUO/1so57C8lBmuGQSgSLuFxUNTfUsA9q957UxjWV5AVUqAbqwsvPRY57cT36nxDxhwuCKrQ4zUqmiqE2/PBvC2XSk0aKsjeuzGgcayvM02bmaLcEVEJ6Qkt+/LDB9IGhAAQNT91ECbxOVNgLpNy7raXfeRvWUFzTcPNa1f9EPc2unABVHzjKf7dE1/AXLjYnooclwhPR63Y5rXF5zrbTi4KjpZrH6liBdjVzasyd/SV4C5caHCemCQJ8lsSmS4YU3ud4iWi6jgsjpYFB01IEDq7/6IwmmrzJxRtP3lRArq1+ZtUOUkIiNEtHpAgNraLNdakyWGLhV5L7EKUddqDmiLCk9ML9k+rt8AAAcdjGoKIr8mWnKgPP8YyAkgHcz7AwIgdpYgSYhu7kuRVflAhEtWmThjRTSj3wAxkglca+tI+b4vgKay3CbgvIEM67Wr+w2wygjgn8MVWR0AwaLoqMzCXWmJlFlLWKENZF6wqHJIvwAioCIKkBneniyGg0me+CeJlD2ffKpW4BJW03D87/YPoMRQkgGSOp1CVTtSsZPmFO9M7a0sHA5bi1YoEsdqwaSVWwf3GaAqx0AHTS2qehrhRUS8YmRol8RXJnIib1trpRFaENL9judQsKRqTp8AxupuFJ9j5A3QNOCKqnSAFARCkWG9Aeo2LesSRxarclHQJ1GqAyXRE9NWRecmBBhyyr8HOAe8KuAHuhzDx6g+YJSNvQEA9n+Y2+Qm26dcV5Yj8qeg6cZqdbC46ouez31P5FYF00uqAqpSDdwP8nND6aLngqHofoFpoC/Ul+YfSgTSk0Dos9EGt0bhceCso2bWvrJFf9zyBgDq1+Y3WpM0AUt23Jc8DURNTOYr+qMitTeforc0lub8EvONGmegAnSka+zRqcU7x9/2Bm6X8UsqPanDfDVghl2+2BE4smVprLeZGSui96lHAuAuVGSMwHBVBqloq9vtHdMnwPWoBEPRtar4G8vy3v6vJ8PhsDnU9ehZhftB/cBFIAamE+Fo3Ou+3g9A3xIsrjqgIlNEtVXFyXd9D33dHJ4a79m/5TtwJ2PiJluQUyIyWNRWOl1/rb7xb/qu3wBAZuGuNMcT+xLDWBSfCD95vM7MunBO6z0B9GRGaMd8F1suqg8j5jdP25UJ9xRwPSqB4sgrIrIF1aP/A+B6ZpbsGOmq+82/igMASRys5dMAAAAASUVORK5CYII=) center/contain no-repeat}.logo.sq{background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAADhElEQVRYhbWWT0xcVRTGf+e9YYahSA3EYuKkYvwTUzY2aWP8E7ts4tJUNzZ10cQYu+jKJl20mapxYVywqYkm9V9tiU7U1mI0RmmjQSiKiCg2xSKpCIRSQBymM2/evcdFp/BmgKHMm57kZuad+b73fe+cO+9c4daH8MjT+0BeBJqBdrxrB+g7kwGILMKSZ2vrbcNe62iro+pWQ9nms/nMuTfvQ83OQHofsfjtwO7r7gBQaXql/+xT2+/csbkxjoqGV1f09SOHhtIzV1oD2QwQBVwi2sz3qSsRgNuSvfc/1NK0Y8td9eGFC/HOsQ9GSsSnEOZQHgDAOI8CpyMAvqlpikYcsnlbFfGe3oH04PnvWgKpa8BXKHuWUhqBwB4wVslVwYDn5ek4eWweCJazDdhfjNTZIgO+VXJ+eAMdn3eMmXw2EUh9hnIPQl1QnWj+5yIDxoSvwHx6QX/r+jr45JMo7yKcLoH2c+7UXJGBalTg2y87/lbVzYsJlUOIPQwiRUDh5I2vJXvAVCzuG5/Rge7aJXEGEHsVZFsJ1COvJ5YZ8EO2YLC/76oaf9NiwpEDKK8uR8pxfvx4cpkBE7IFF3o6Z4CmwmUnah2Q7SUwH/w3gomqVMDL5cjOTQV6TxsiB1eAvkX3JxdWNhDiPTA6fHEeaChc/ok4Y2CfKIHN4rnJUm5VWjB5aXB6yYAcBX1hOUpepq99elUDFbfAKoHRlSGS/wg/MhxAjAPv4208uhK9qAWVzIJ/p/7JpidGBDAI3+DXPA66AbgE8imiY5ia9+h7O1/WgLGWnL/+90DO86zJ/tcCZLByBtFdwALQAPoSymHOn5hfjR+6BdN/dI1JTSyu+VyCiN+JcduADdeX/kCC18rxQ0/D3PTlWrV+DGEY624tiAPMYdhNKlW2rKFnQXTTvX5ufOgOlC+AnYUz1hToc/Sm/lqLXzwNzepHMS35vBFO8xaP8SHB0R5U9gOnQPfSnZq5mQdwyv2ogAVMYNmSJY2JuwGLlQmQX0jorpsVX9HASoLljqjiRuOIexmXNAvR59fq+aoGLOAHBNdzLnbrG0eY0y5+Pb6wHvEiA6EivnGW31NeJVQHQF2ZCGUgWpeplOoAZJNbR0E/rPgmjltxJRf/hgtHtu2pS/7ULtZpBV3XDU1mJlapgerEY888WSm1OpvQ4PHwsw1rA2+VgUysG8d7sBLq/wddsVTDOG+ZAAAAAElFTkSuQmCC) center/contain no-repeat}
+.grp{font-size:12px;color:var(--faint);padding:10px 6px 4px}
+.ind{padding-left:24px}.ind2{padding-left:42px}
+
+/* hover card */
+.hc{position:absolute;z-index:5;width:340px;background:var(--pop);border-radius:8px;box-shadow:var(--shadow);padding:12px;color:var(--fg)}
+.hc .t{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--strong)}
+.hc .t .sp{flex:1}
+.hc .t small{font-weight:400;color:var(--faint);font-size:12px}
+.hc pre{margin:8px 0 10px;font:12px/1.5 var(--mono);color:var(--muted);white-space:pre-wrap;background:var(--hover);border-radius:6px;padding:8px}
+.hc .b{display:flex;gap:6px}
+.btn{height:26px;padding:0 10px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--fg);background:var(--raised)}
+.btn.pri{background:var(--accent);color:#0B0C0D}
+.btn.gh{background:transparent;color:var(--muted)}
+
+/* document card */
+.top{height:38px;display:flex;align-items:center;gap:6px;padding:0 8px 0 14px;border-bottom:1px solid var(--line);flex:none}
+.crumb{display:flex;align-items:center;gap:6px;color:var(--muted);white-space:nowrap}
+.crumb b{font-weight:500;color:var(--strong)}
+.crumb i{font-style:normal;color:var(--faint)}
+.top .sp{flex:1}
+.chip{height:24px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.chip:hover{background:var(--hover)}
+.run{height:26px;padding:0 10px 0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--strong);background:var(--raised);font-size:12.5px;font-weight:500}
+.run kbd{font:11px var(--ui);color:var(--faint)}
+.ed{flex:1 1 52%;font:13px/21px var(--mono);padding:12px 0;display:grid;grid-template-columns:48px 1fr;overflow:hidden}
+.ln{color:var(--faint);text-align:right;padding-right:16px;opacity:.7}
+.code{color:var(--fg);white-space:pre}
+.k{color:var(--kw)}.s{color:var(--str)}.n{color:var(--num)}.c{color:var(--faint)}
+.res{flex:1 1 48%;border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.rbar{height:34px;display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;color:var(--muted);font-size:12px;flex:none}
+.rbar .ok{color:var(--ok)}
+.rbar .sp{flex:1}
+.seg{display:inline-flex;background:var(--hover);border-radius:6px;padding:2px}
+.seg span{padding:2px 8px;border-radius:4px;font-size:12px}
+.seg.lay span{display:grid;place-items:center;padding:2px 5px}.seg span.on{background:var(--raised);color:var(--strong)}
+table{border-collapse:collapse;width:100%;font:12.5px var(--mono);color:var(--fg)}
+th{font:500 12px var(--ui);color:var(--muted);text-align:left;height:28px;padding:0 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{height:26px;padding:0 12px;white-space:nowrap;border-bottom:1px solid var(--line)}
+tr:nth-child(even) td{background:var(--hover)}
+td.num{text-align:right;color:var(--num)} td.nul{color:var(--faint);font-style:italic}
+tr.act td{background:var(--accent-wash)}
+
+.split{flex:1;display:flex;min-height:0}.res.rgt{border-top:0;border-left:1px solid var(--line);flex:1 1 50%;min-width:0}
+/* welcome */
+.wel{flex:1;display:grid;place-items:center}
+.wbox{width:560px}
+.wbox h3{font-size:22px;font-weight:600;color:var(--strong);margin:14px 0 4px;letter-spacing:-.01em}
+.wbox p{color:var(--muted);margin:0 0 22px}
+.mark{width:36px;height:36px;border-radius:9px;background:var(--raised);display:grid;place-items:center;color:var(--strong)}
+.wl{display:flex;flex-direction:column;gap:1px;margin-bottom:22px}
+.wl .row{height:32px}
+.wl kbd{margin-left:auto;font:12px var(--ui);color:var(--faint)}
+.wsec{font-size:12px;color:var(--faint);margin:0 0 6px 6px}
+.ver{display:flex;gap:14px;font-size:12px;color:var(--faint);margin-left:6px}
+.ver a{color:var(--accent);text-decoration:none}
+
+/* states strip */
+.states{display:grid;grid-template-columns:repeat(2,minmax(0,300px));gap:16px}
+.pane{background:var(--ground);border-radius:10px;padding:10px 8px;box-shadow:0 0 0 1px var(--line-2);color:var(--fg)}
+.pane .cap{font-size:12px;color:var(--faint);margin:0 6px 6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin 1s linear infinite;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.tokens{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;max-width:960px}
+.tok{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--page-fg)}
+.tok span{width:34px;height:34px;border-radius:8px;box-shadow:0 0 0 1px var(--line-2);flex:none}
+.tok code{font:11.5px var(--mono);color:var(--muted);display:block}
+</style>
+<style>
+/* Additions for the surface overhaul. Same tokens as the shell board; nothing here adds a color. */
+.tag{height:18px;padding:0 6px;border-radius:4px;display:inline-flex;align-items:center;font-size:11px;font-weight:600}
+.tag.danger{background:var(--danger-wash);color:var(--danger)}
+.tag.warn{background:rgba(255,194,61,.12);color:var(--warn)}
+.tag.neutral{background:var(--hover);color:var(--muted)}
+.top .state{color:var(--faint);font-size:12px}
+.mono{font-family:var(--mono)}
+.faint{color:var(--faint)} .muted{color:var(--muted)} .strong{color:var(--strong)}
+.gi{width:14px;height:14px}
+
+/* result bar and grid */
+.rbar .meta{color:var(--muted)}
+.rbar .seg span{color:var(--muted)}
+.rbar .seg span.on{color:var(--strong)}
+.gh{font:500 12px var(--ui);color:var(--muted)}
+.gh .ty{font:11px var(--mono);color:var(--faint);margin-left:6px}
+th.r,td.r{text-align:right}
+td.rn,th.rn{width:44px;color:var(--faint);text-align:right;padding-right:10px;font-size:11.5px}
+tr.act td.rn{color:var(--strong)}
+td.cell{box-shadow:inset 0 0 0 1px var(--accent)}
+td.nl{color:var(--faint);font-style:italic}
+th .sort{color:var(--strong);margin-left:4px;font-size:11px}
+
+/* inspector beside the grid */
+.gridwrap{flex:1;display:flex;min-height:0}
+.gridwrap .g{flex:1;overflow:hidden;min-width:0}
+.insp{width:280px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.insp .ih{height:34px;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;color:var(--strong);font-weight:500;flex:none}
+.insp .ih .sp{flex:1}
+.insp .f{padding:6px 12px;display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:baseline}
+.insp .f .k{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.insp .f .v{font:12px var(--mono);color:var(--strong);word-break:break-all}
+.insp .f .v.nl{color:var(--faint);font-style:italic}
+.insp pre.v{margin:0;background:var(--hover);border-radius:6px;padding:6px 8px;white-space:pre-wrap;color:var(--fg);font:12px/1.5 var(--mono)}
+
+/* popovers */
+.pop{position:absolute;z-index:6;background:var(--pop);border-radius:8px;box-shadow:var(--shadow);padding:4px;color:var(--fg)}
+.pop .pr{height:24px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:4px;white-space:nowrap}
+.pop .pr .kd{width:14px;color:var(--faint);font:11px var(--mono);text-align:center}
+.pop .pr .lb{font:12.5px var(--mono);color:var(--fg)}
+.pop .pr .dt{margin-left:auto;padding-left:16px;font-size:11.5px;color:var(--faint)}
+.pop .pr.sel{background:color-mix(in srgb,var(--accent) 55%,transparent)}
+.pop .pr.sel .lb,.pop .pr.sel .dt,.pop .pr.sel .kd{color:var(--strong)}
+.pop .doc{border-top:1px solid var(--line);margin:4px -4px -4px;padding:8px 12px;font-size:12px;color:var(--muted);max-width:340px}
+.pop .doc code{font:12px var(--mono);color:var(--fg)}
+.menu{min-width:220px}
+.menu .mr{height:26px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:4px;white-space:nowrap}
+.menu .mr .i{width:15px;height:15px;color:var(--muted)}
+.menu .mr .sc{margin-left:auto;padding-left:24px;font-size:11.5px;color:var(--faint)}
+.menu .mr.hl{background:var(--hover);color:var(--strong)}
+.menu .mr.dg{color:var(--danger)} .menu .mr.dg .i{color:var(--danger)}
+.menu .mh{font-size:12px;color:var(--faint);padding:4px 10px 4px}
+.menu .ms{height:1px;background:var(--line);margin:4px 6px}
+
+/* inline error */
+.err{margin:14px;display:flex;flex-direction:column;gap:8px}
+.err .t{display:flex;align-items:center;gap:8px;color:var(--strong);font-weight:500}
+.err pre{margin:0;background:var(--hover);border-radius:6px;padding:8px 10px;font:12.5px/1.5 var(--mono);color:var(--fg);white-space:pre-wrap}
+.err .b{display:flex;gap:6px}
+
+/* filter bar */
+.fbar{height:34px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;border-bottom:1px solid var(--line);flex:none}
+.fbar .kw{font:600 11px var(--mono);color:var(--muted)}
+.fbar .fld{height:26px;border-radius:6px;background:var(--hover);display:flex;align-items:center;padding:0 8px;font:12.5px var(--mono);color:var(--fg);min-width:0}
+.fbar .fld.ph{color:var(--faint)}
+.fbar .fld.focus{box-shadow:inset 0 0 0 1px var(--accent);background:transparent}
+
+/* right rail (builder) */
+.rail-r{width:300px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.rail-r .rh{height:38px;display:flex;align-items:center;gap:6px;padding:0 8px 0 14px;border-bottom:1px solid var(--line);flex:none}
+.rail-r .rh b{font-weight:600;color:var(--strong)}
+.rail-r .rh .sp{flex:1}
+.sec{padding:10px 12px 4px}
+.sec .sh{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.sec .sh .sp{flex:1}
+.sec .sh.kw{font:600 11px var(--mono)}
+.chiprow{display:flex;flex-wrap:wrap;gap:4px}
+.cchip{height:24px;padding:0 8px;border-radius:6px;background:var(--hover);display:inline-flex;align-items:center;gap:6px;font:12px var(--mono);color:var(--fg)}
+.cchip.off{color:var(--faint)}
+.cond{display:flex;gap:4px;align-items:center;margin-bottom:4px}
+.cond .fld{height:26px;border-radius:6px;background:var(--hover);display:flex;align-items:center;padding:0 8px;font:12px var(--mono);color:var(--fg)}
+.sqlprev{margin:4px 12px 12px;background:var(--hover);border-radius:6px;padding:8px 10px;font:12px/1.55 var(--mono);white-space:pre;color:var(--fg)}
+
+/* bottom dock: console / output */
+.dock{height:190px;flex:none;border-top:1px solid var(--line);display:flex;flex-direction:column}
+.dock .dh{height:32px;display:flex;align-items:center;gap:4px;padding:0 8px 0 10px;flex:none}
+.dock .dh .sp{flex:1}
+.dtab{height:24px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.dtab.on{background:var(--raised);color:var(--strong)}
+.dock .db{flex:1;padding:4px 14px;font:12.5px/1.6 var(--mono);color:var(--fg);overflow:hidden;white-space:pre}
+.dock .pin{height:30px;display:flex;align-items:center;gap:8px;margin:0 8px 8px;padding:0 8px;border-radius:6px;background:var(--hover);font:12.5px var(--mono);color:var(--faint)}
+
+/* result tabs (several results) */
+.rtabs{height:34px;display:flex;align-items:center;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.rtab{height:24px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.rtab small{font:11px var(--mono);color:var(--faint)}
+.rtab.on{background:var(--raised);color:var(--strong)}
+.rtab .dot{width:6px;height:6px}
+
+/* json tree */
+.jt{padding:6px 0;font:12.5px/26px var(--mono)}
+.jt .jr{height:26px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.jt .jr:hover{background:var(--hover)}
+.jt .jr.sel{background:var(--selected)}
+.jt .tw{width:12px;color:var(--faint);font:10px var(--ui);text-align:center}
+.jt .k{color:var(--strong)} .jt .c{color:var(--faint)}
+.jt .vs{color:var(--str)} .jt .vn{color:var(--num)} .jt .vb{color:var(--kw)} .jt .vz{color:var(--faint);font-style:italic}
+
+/* captions under frames */
+.compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:1240px}
+.cmp{background:var(--ground);border-radius:10px;box-shadow:0 0 0 1px var(--line-2);padding:12px;color:var(--fg);min-width:0}
+.cmp .cap{font-size:12px;color:var(--faint);margin:0 0 8px}
+.cmp .cap b{color:var(--muted);font-weight:600}
+.was{opacity:.9}
+.stripe{box-shadow:inset 3px 0 0 var(--danger)}
+.up-label{font:700 10px var(--ui);letter-spacing:.08em;text-transform:uppercase}
+.diamond{width:7px;height:7px;transform:rotate(45deg);display:inline-block;flex:none}
+table.chg{border-collapse:collapse;width:100%;max-width:1240px;font:12.5px/1.45 var(--ui);color:var(--page-fg)}
+table.chg th{font:600 12px var(--ui);color:var(--strong);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line-2);height:auto}
+table.chg td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:normal;height:auto;font:12.5px/1.45 var(--ui);background:transparent!important}
+table.chg td code{font:12px var(--mono);color:var(--muted)}
+</style>
+
+<style>
+.sw{position:relative;width:1040px;height:620px;background:var(--ground);border-radius:10px;display:grid;grid-template-columns:220px 1fr;overflow:hidden;color:var(--fg);box-shadow:0 0 0 1px var(--line-2)}
+.sw .nav{padding:10px 6px 10px 8px;display:flex;flex-direction:column;gap:1px}
+.sw .nav .grp{padding:12px 6px 4px}
+.sw .body{margin:6px 6px 6px 0;background:var(--card);border-radius:8px;border:1px solid var(--line);padding:20px 28px;overflow:hidden;display:flex;flex-direction:column}
+.sw h3{margin:0 0 2px;font-size:18px;font-weight:600;color:var(--strong)}
+.sw .sub{color:var(--muted);margin:0 0 18px}
+.frow{display:grid;grid-template-columns:200px 1fr;gap:16px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.frow:last-child{border-bottom:0}
+.frow .l{color:var(--strong)} .frow .h{color:var(--muted);font-size:12px;margin-top:2px}
+.inp{height:30px;border-radius:6px;background:var(--hover);box-shadow:inset 0 0 0 1px var(--line-2);display:flex;align-items:center;padding:0 10px;color:var(--fg);max-width:360px}
+.inp.focus{box-shadow:inset 0 0 0 1px var(--accent);background:transparent}
+.inp.ph{color:var(--faint)}
+.sel{display:flex;justify-content:space-between}
+.tg{display:inline-block;vertical-align:middle;width:30px;height:18px;border-radius:9px;background:var(--raised);position:relative;box-shadow:inset 0 0 0 1px var(--line-2)}
+.tg:after{content:"";position:absolute;left:3px;top:3px;width:12px;height:12px;border-radius:50%;background:var(--muted)}
+.tg.on{background:var(--accent);box-shadow:none}.tg.on:after{left:15px;background:#0B0C0D}
+.cb{width:16px;height:16px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line-2);display:inline-grid;place-items:center;flex:none}
+.cb.on{background:var(--accent);box-shadow:none;color:#0B0C0D;font-size:11px;font-weight:700}
+.drv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.drv div{height:56px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;gap:10px;padding:0 12px;color:var(--strong)}
+.drv div.on{box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-wash)}
+.drv div small{display:block;color:var(--faint);font-size:11.5px}
+.ov{position:relative;height:420px;background:var(--card);border-radius:10px;box-shadow:0 0 0 1px var(--line-2);overflow:hidden}
+.scrim{position:absolute;inset:0;background:rgba(18,19,20,.62)}
+:root[data-theme="light"] .scrim{background:rgba(0,0,0,.18)}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;background:var(--pop);border-radius:8px;box-shadow:var(--shadow);color:var(--fg)}
+.modal .mh{display:flex;align-items:center;gap:10px;padding:16px 18px 0;font-size:14px;font-weight:600;color:var(--strong)}
+.modal .mh .sp{flex:1}
+.modal .mb{padding:10px 18px 16px;color:var(--muted);line-height:1.6}
+.modal .mf{display:flex;justify-content:flex-end;gap:8px;padding:0 18px 16px}
+.btn.danger{background:var(--danger);color:#0B0C0D}
+.toast{width:400px;background:var(--pop);border-radius:8px;box-shadow:var(--shadow);padding:12px 12px 12px 14px;display:flex;gap:10px;color:var(--fg)}
+.toast .tt{color:var(--strong);font-weight:500}
+.toast .tb{color:var(--muted);font-size:12.5px;margin-top:2px}
+.toast .ta{display:flex;gap:6px;margin-top:8px}
+.toast .x{margin-left:auto;color:var(--faint)}
+.tasks{width:460px;background:var(--ground);border-radius:10px;box-shadow:0 0 0 1px var(--line-2);color:var(--fg);padding:6px}
+.tasks .th{height:32px;display:flex;align-items:center;gap:8px;padding:0 6px 0 8px;color:var(--strong);font-weight:500}
+.tasks .th .sp{flex:1}
+.task{display:grid;grid-template-columns:16px 1fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:6px}
+.task:hover{background:var(--hover)}
+.task .n{color:var(--strong)} .task .d{color:var(--faint);font-size:12px}
+.bar{height:2px;background:var(--line);border-radius:2px;margin-top:6px;grid-column:2/4}
+.bar i{display:block;height:2px;width:62%;background:var(--accent);border-radius:2px}
+.pal{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:600px;background:var(--pop);border-radius:6px;box-shadow:var(--shadow);padding:6px}
+.pal .q{height:28px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--accent);display:flex;align-items:center;padding:0 8px;color:var(--strong)}
+.pal .pr{height:24px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:4px;margin-top:2px}
+.pal .pr .g{margin-left:auto;color:var(--faint);font-size:12px}
+.pal .pr.sel{background:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--strong)}
+.pal .kb{font:11px var(--ui);color:var(--faint);padding:0 4px;border-radius:3px;background:var(--raised)}
+.itabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.itab{height:34px;padding:0 10px;display:inline-flex;align-items:center;color:var(--muted);position:relative}
+.itab.on{color:var(--strong)} .itab.on:after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px;background:var(--strong)}
+.wz{display:flex;gap:18px;padding:0 0 14px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.wz span{display:flex;align-items:center;gap:6px;color:var(--faint);font-size:12.5px}
+.wz span b{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;box-shadow:inset 0 0 0 1px var(--line-2)}
+.wz span.done{color:var(--muted)} .wz span.done b{background:var(--raised);box-shadow:none}
+.wz span.on{color:var(--strong)} .wz span.on b{background:var(--strong);color:var(--card);box-shadow:none}
+.code{font:600 26px var(--mono);letter-spacing:.08em;color:var(--strong);text-align:center;padding:14px;background:var(--hover);border-radius:6px}
+</style>
+<div class="wrap">
+<h1>Windows and overlays</h1>
+<p class="lede">The settings window and the connection manager adopt the main window's structure: navigation on the ground, the content as one rounded card. Floating things (menus, popovers, toasts, the palette, modals) all use one surface: the panel color, an 8 px radius (6 px for the palette, as approved), the large shadow and no colored stripe or edge. Icons appear in them only for a state that needs attention.</p>
+
+<h2>1 · Settings window</h2>
+<div class="scroll"><div class="sw">
+  <div class="nav">
+    <div class="search" style="margin:0 0 6px">Search settings</div>
+    <div class="grp">General</div>
+    <div class="row sel">General</div><div class="row">Appearance</div><div class="row">Keybindings</div><div class="row">Snippets</div><div class="row">Updates &amp; privacy</div><div class="row">Audit</div>
+    <div class="grp">Network</div>
+    <div class="row">SSH tunnels</div><div class="row">Proxies</div><div class="row">Auth profiles</div>
+    <div class="grp">Connections</div>
+    <div class="row">Hooks</div><div class="row">Drivers</div><div class="row">RPC services</div>
+  </div>
+  <div class="body">
+    <h3>General</h3><p class="sub"></p>
+    <div class="frow"><div><div class="l">Restore open tabs on startup</div></div><div><span class="tg on"></span></div></div>
+    <div class="frow"><div><div class="l">Max concurrent background tasks</div><div class="h">Counts running connects, disconnects, connection hooks, database switches and schema tasks.</div></div><div><div class="inp focus" style="width:80px">4</div></div></div>
+    <div class="frow"><div><div class="l">Density</div><div class="h">Compact lowers row height to 24 and text by 1 px.</div></div><div><div class="inp sel" style="width:220px">Default<span class="faint">▾</span></div></div></div>
+    <div class="frow"><div><div class="l">Confirm dangerous statements</div></div><div><span class="tg on"></span></div></div>
+    <div style="flex:1"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px"><span class="btn gh">Cancel</span><span class="btn pri">Save</span></div>
+  </div>
+</div></div>
+<ul class="notes">
+  <li><b>Structure.</b> Nav on the ground as the approved VS Code list (26 px rows, neutral selected wash); the section on the card color, inset 6 px, with a 18 px 600 title and rows of label + help on the left, control on the right, separated by 1 px lines. No section boxes, no uppercase group headers.</li>
+  <li><b>Controls.</b> Inputs on the hover wash with a line-2 edge, accent edge while focused; toggles and checkboxes fill with the accent only when on. One primary button per page.</li>
+</ul>
+
+<h2>2 · Connection manager</h2>
+<div class="scroll"><div class="sw" style="grid-template-columns:1fr">
+  <div class="body" style="margin:6px">
+    <h3>New connection</h3><p class="sub">Choose a database, then fill in how to reach it.</p>
+    <div class="drv">
+      <div class="on"><span class="logo pg"></span><span>PostgreSQL<small>Relational</small></span></div>
+      <div><span class="logo my"></span><span>MySQL<small>Relational</small></span></div>
+      <div><span class="logo sq"></span><span>SQLite<small>File</small></span></div>
+      <div><span class="logo mg"></span><span>MongoDB<small>Document</small></span></div>
+    </div>
+    <div class="itabs" style="margin:16px -28px 6px;padding:0 20px"><span class="itab on">Main</span><span class="itab">Settings</span><span class="itab">MCP <span class="tag neutral" style="margin-left:6px">1 client</span></span></div>
+    <div class="frow"><div class="l">Name</div><div class="inp">billing-prod</div></div>
+    <div class="frow"><div class="l">Host and port</div><div style="display:flex;gap:8px"><div class="inp" style="flex:1">db.internal</div><div class="inp" style="width:80px">5432</div></div></div>
+    <div class="frow"><div class="l">Environment</div><div style="display:flex;gap:6px"><span class="btn">Development</span><span class="btn">Staging</span><span class="btn" style="background:var(--danger-wash);color:var(--danger)">Production</span></div></div>
+    <div class="frow"><div class="l">Access method</div><div class="inp sel" style="width:240px">SSH tunnel<span class="faint">▾</span></div></div>
+    <div style="flex:1"></div>
+    <div style="display:flex;align-items:center;gap:8px"><span class="faint" style="display:inline-flex;align-items:center;gap:6px"><span class="dot ok"></span>Connected in 38 ms</span><span style="flex:1"></span><span class="btn gh">Test connection</span><span class="btn gh">Cancel</span><span class="btn pri">Save</span></div>
+  </div>
+</div></div>
+<ul class="notes">
+  <li><b>Driver choice.</b> Tiles with the real logo, a 1 px line edge and 8 px radius; the chosen one gets the accent edge and wash (it is a picker selection). No category headers in uppercase.</li>
+  <li><b>Tabs and form.</b> Main / Settings / MCP as inline tabs with the strong underline; badges (SSH, Proxy, "1 client") as neutral sentence-case tags. The test result is inline: a dot and a sentence next to the buttons, not a banner above the form.</li>
+</ul>
+
+<h2>3 · Menus, palette, popovers</h2>
+<div class="compare">
+  <div class="cmp" style="position:relative;height:330px"><p class="cap"><b>Context menu</b> · the header row in the interface font, icons only where the row has one already, a danger item in red</p>
+    <div class="pop menu" style="position:relative;display:inline-block">
+      <div class="mh">amount_cents · row 4</div>
+      <div class="mr hl">Copy<span class="sc">Ctrl C</span></div>
+      <div class="mr">Copy as Markdown</div>
+      <div class="mr">Copy column name</div>
+      <div class="mr">View value<span class="sc">›</span></div>
+      <div class="ms"></div>
+      <div class="mr">Explain this query</div>
+      <div class="mr">Generate SQL<span class="sc">›</span></div>
+      <div class="ms"></div>
+      <div class="mr dg">Delete row<span class="sc" style="color:var(--danger)">Del</span></div>
+    </div>
+  </div>
+  <div class="cmp" style="position:relative;height:330px;overflow:hidden"><p class="cap"><b>Command palette</b> · unchanged from the approved spec, shown for reference</p>
+    <div class="pal" style="top:34px;width:92%">
+      <div class="q">&gt; result</div>
+      <div class="pr sel">Move results beside or below the editor<span class="g">Commands</span></div>
+      <div class="pr">Toggle record view <span class="kb" style="margin-left:auto">I</span></div>
+      <div class="pr">Search in results <span class="kb" style="margin-left:auto">Ctrl F</span></div>
+      <div class="pr">Export results…</div>
+      <div class="pr">Focus tasks panel</div>
+    </div>
+  </div>
+</div>
+<ul class="notes">
+  <li><b>Menus</b> keep the approved 26 px rows. Changes: the header row ("amount_cents · row 4") in the interface font and faint, not mono; icons removed from plain actions (Copy, View value, Generate SQL) so the menu reads as text, as in Linear; a danger action is red text without an icon.</li>
+</ul>
+
+<h2>4 · Toasts, tasks, confirmation</h2>
+<div class="compare">
+  <div class="cmp"><p class="cap"><b>Before</b> · 4 px tone stripe on the left of every toast</p>
+    <div class="toast stripe" style="box-shadow:inset 4px 0 0 var(--danger),var(--shadow)"><span style="color:var(--danger)">⊗</span><div><div class="tt">Query failed</div><div class="tb">no such column: i.customer_</div></div><span class="x">×</span></div>
+  </div>
+  <div class="cmp"><p class="cap"><b>After</b> · no stripe; the dot carries the tone, actions as small buttons</p>
+    <div class="toast"><span class="dot bad" style="margin-top:6px"></span><div style="flex:1"><div class="tt">Query failed</div><div class="tb">no such column: i.customer_</div><div class="ta"><span class="btn" style="height:24px">Go to query error</span><span class="btn gh" style="height:24px">View in audit</span></div></div><span class="x">×</span></div>
+    <div class="toast" style="margin-top:10px"><span class="dot ok" style="margin-top:6px"></span><div style="flex:1"><div class="tt">Exported 2,000 rows</div><div class="tb">invoices.csv · 184 KB</div></div><span class="x">×</span></div>
+  </div>
+</div>
+<div class="compare" style="margin-top:16px">
+  <div class="cmp"><p class="cap"><b>Tasks panel</b> · on the ground, rows with an inline state, a 2 px progress line</p>
+    <div class="tasks">
+      <div class="th">Background tasks<span class="faint" style="font-weight:400;font-size:12px">1 running · 1 failed</span><span class="sp"></span><span class="btn gh" style="height:24px">Clear finished</span></div>
+      <div class="task"><svg class="i spin" viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M21 12a9 9 0 1 1-9-9"/></svg><div><div class="n">Export invoices to CSV</div><div class="d">1,240 of 2,000 rows</div></div><span class="ghost" title="Cancel task">×</span><div class="bar"><i></i></div></div>
+      <div class="task"><span class="dot bad"></span><div><div class="n">Connect billing-pg</div><div class="d">connection refused · 127.0.0.1:1</div></div><span class="btn gh" style="height:22px">Show output</span></div>
+      <div class="task"><span class="dot ok"></span><div><div class="n">Run pre-connect hook</div><div class="d">0.4 s</div></div><span></span></div>
+    </div>
+  </div>
+  <div class="cmp"><p class="cap"><b>Confirmation</b> · no red top edge, no header icon on a plain dialog; the danger button carries the tone</p>
+    <div class="ov" style="height:240px"><div class="scrim"></div>
+      <div class="modal"><div class="mh">Delete 3 rows?<span class="sp"></span><span class="faint">×</span></div>
+        <div class="mb">The rows are removed from <span class="mono strong">invoices</span> on <span class="tag danger">Production</span>. This cannot be undone.</div>
+        <div class="mf"><span class="btn gh">Cancel</span><span class="btn danger">Delete</span></div></div>
+    </div>
+  </div>
+</div>
+<ul class="notes">
+  <li><b>Toasts.</b> Panel color, 8 px radius, shadow; a 7 px tone dot instead of the stripe and the tone icon; title strong 500, body muted; up to two actions as small raised / ghost buttons; the progress toast keeps its 2 px accent line at the bottom.</li>
+  <li><b>Tasks.</b> Sentence-case header with the counts as faint text; running tasks show the spinner and a 2 px accent progress line, finished ones a dot. The selected task takes the neutral selected wash instead of a tint wash.</li>
+  <li><b>Modals.</b> One surface for every dialog: no 2 px danger edge on top, no accent header icon. Danger dialogs keep a red primary button; type-to-confirm keeps its field.</li>
+</ul>
+
+<h2>5 · Sign-in and AWS SSO</h2>
+<div class="compare">
+  <div class="cmp"><p class="cap"><b>Sign in to continue</b> · device code in mono 600 instead of 900, on the hover wash</p>
+    <div class="ov" style="height:330px"><div class="scrim"></div>
+      <div class="modal" style="width:400px"><div class="mh">Sign in to continue<span class="sp"></span><span class="faint">×</span></div>
+        <div class="mb" style="padding-bottom:10px">Sign in with AWS SSO to open billing-prod.</div>
+        <div style="padding:0 18px"><div class="code">WXQF-KMRT</div><div class="faint" style="font-size:12px;text-align:center;margin:6px 0 12px;display:flex;justify-content:center;align-items:center;gap:6px"><svg class="i spin" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M21 12a9 9 0 1 1-9-9"/></svg>Waiting for the browser</div></div>
+        <div class="mf"><span class="btn gh">Copy URL</span><span class="btn gh">Cancel</span><span class="btn pri">Open browser</span></div></div>
+    </div>
+  </div>
+  <div class="cmp"><p class="cap"><b>AWS SSO wizard</b> · steps as numbered dots, accounts as a neutral list without the 2 px selection bar</p>
+    <div class="sw" style="width:100%;height:330px;grid-template-columns:1fr"><div class="body" style="margin:6px;padding:16px 18px">
+      <div class="wz"><span class="done"><b>✓</b>Start URL</span><span class="on"><b>2</b>Account</span><span><b>3</b>Role</span><span><b>4</b>Confirm</span></div>
+      <div class="search" style="margin:0 0 8px">Filter accounts…</div>
+      <div class="row">billing-dev <span class="meta mono">2093 1184 7712</span></div>
+      <div class="row sel">billing-prod <span class="meta mono">5501 2290 1843</span></div>
+      <div class="row">data-lake <span class="meta mono">8812 0045 3391</span></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><span class="btn gh">Back</span><span class="btn pri">Next</span></div>
+    </div></div>
+  </div>
+</div>
+<ul class="notes">
+  <li><b>Wizard rail</b> (SSO, export, import, migrate): numbered 18 px dots, done steps with a check on the raised fill, the current step strong, upcoming steps faint; no accent fill.</li>
+  <li><b>Lists in dialogs</b> use <code>ListRow</code> without the selection bar: the neutral selected wash only, as the sidebar.</li>
+</ul>
+</div>

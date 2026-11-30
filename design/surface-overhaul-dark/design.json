@@ -1,0 +1,27 @@
+{
+  "title": "Surface overhaul (dark)",
+  "brief": "Second step of the inset card overhaul: editor and results, the other documents, and windows and overlays brought to the approved Linear/Cursor look through shared bolt and dbflux_components changes.",
+  "artboards": [
+    {
+      "file": "01-editor-results.html",
+      "title": "Editor and results",
+      "tradeoff": "Merges the result toolbar and footer into one bar and drops the production banner row; both move existing controls.",
+      "width": 1320,
+      "height": 4300
+    },
+    {
+      "file": "02-documents.html",
+      "title": "Documents",
+      "tradeoff": "One sample per document type; each follows the same top row, optional bar and content layout.",
+      "width": 1320,
+      "height": 4400
+    },
+    {
+      "file": "03-windows-overlays.html",
+      "title": "Windows and overlays",
+      "tradeoff": "Settings and the connection manager adopt the ground-and-card structure; floating surfaces lose stripes and edges.",
+      "width": 1320,
+      "height": 3700
+    }
+  ]
+}
