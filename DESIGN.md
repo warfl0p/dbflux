@@ -237,21 +237,27 @@ flowchart TB
 - **Status bar**, as VS Code's: 24 px, items side by side with no fill at rest
   and the hover wash when clickable, in the interface font. Only the connection
   item keeps a tone wash, so a production connection still stands out.
-- **Results**: a query result has one 30 px bar above the grid: the row
-  count, time and read-only note as plain text, the view switch, the search
-  field, Export, Refresh, the below/beside switch and maximize. Table and
-  collection documents keep that bar as their footer. The result tab row
-  only appears with more than one result, its tabs as chips on the raised
-  fill. A two-button switch puts the results below or beside the editor, as
-  DBeaver's layout toggle; the choice is one setting for every query
-  editor. The grid has a 30 px header in the interface font, muted, with
-  the column type after the name only when it fits and a sort arrow only on
-  the sorted column (on hover otherwise); 27 px rows; numbers
-  right-aligned; NULL muted italic.
+- **Results**: the toolbar above the grid holds the search field, Refresh,
+  the below/beside switch, maximize and hide; the 30 px footer under it
+  holds the view switch (Grid | Record | JSON | Chart: Record is a
+  presentation of the grid, so it is a switch option, not a toggle
+  button), the row count and read-only note as plain text, Export and the
+  run time. The result tab row only appears with more than one result, its
+  tabs as chips on the raised fill. A two-button switch puts the results
+  below or beside the editor, as DBeaver's layout toggle; the choice is one
+  setting for every query editor. Segmented switches have the same 2 px
+  space around and between their 26 px segments, on the hover wash. The
+  grid has a 30 px header in the interface font, muted, with the column
+  type after the name only when it fits and a sort arrow only on the sorted
+  column (on hover otherwise); 27 px rows; numbers right-aligned; NULL
+  muted italic.
 - **Editor top row**: breadcrumb pickers, the environment tag, the plain
-  "Saved" / "Unsaved" state (the path in its tooltip), then Run with its
-  label and keycap, Explain, History and More. No production banner row:
+  "Saved" / "Unsaved" state (the path in its tooltip), then Explain,
+  History and More. There is no Run button: Ctrl+Enter runs, and Run is in
+  More; Cancel appears only while a query runs. No production banner row:
   the tag marks production and dangerous statements still ask first.
+- **Connecting** shows no toast: the row's dot and the status bar say it;
+  a toast appears only when a connection hook left warnings.
 - **Menus** (context menus, add menus, dropdown lists): 26 px rows, 4 px
   vertical padding, text only (a full-color logo keeps its slot, action
   glyphs are not drawn), the highlighted row on the neutral selected wash,

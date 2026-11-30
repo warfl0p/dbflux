@@ -324,29 +324,11 @@ impl CodeDocument {
         let is_db_language = self.supports_connection_context();
         let history_open = self.history.history_panel.read(cx).is_visible();
 
-        let (run_icon, run_label) = if is_executing {
-            (AppIcon::X, dbflux_i18n::t!("document.code.toolbar.cancel"))
-        } else {
-            (AppIcon::Play, dbflux_i18n::t!("document.code.toolbar.run"))
-        };
-
-        // Keep this shortcut in sync with the RunQuery binding (Cmd+Enter on
-        // macOS, Ctrl+Enter elsewhere) registered in `keymap::defaults`.
-        #[cfg(target_os = "macos")]
-        let run_shortcut = "Cmd \u{21B5}";
-        #[cfg(not(target_os = "macos"))]
-        let run_shortcut = "Ctrl \u{21B5}";
-
-        let run_tooltip: SharedString = if is_executing {
-            run_label.clone().into()
-        } else {
-            format!("{run_label} ({run_shortcut})").into()
-        };
-
-        // Run with its label and keycap, then the two actions used while
-        // writing (Explain, History) as ghosts; the rest of the editor's
-        // actions (run in a new tab, save, format, chart) sit in More, the
-        // pane actions menu.
+        // No Run button: Ctrl+Enter runs, and Run sits in More. While a query
+        // runs, Cancel takes its place so it can be stopped with the mouse.
+        // Explain and History stay as ghosts; the rest of the editor's
+        // actions (run, run in a new tab, save, format, chart) sit in More,
+        // the pane actions menu.
         let strip = div()
             .id("editor-action-strip")
             .debug_selector(|| "editor-action-strip".to_string())
@@ -354,25 +336,18 @@ impl CodeDocument {
             .flex_shrink_0()
             .items_center()
             .gap(EditorMetrics::ACTION_STRIP_GAP)
-            .child(
-                Button::new("run-query-btn", run_label)
-                    .icon(run_icon)
+            .when(is_executing, |el| {
+                el.child(
+                    Button::new(
+                        "run-query-btn",
+                        dbflux_i18n::t!("document.code.toolbar.cancel"),
+                    )
+                    .icon(AppIcon::X)
                     .inline()
-                    .when(!is_executing, |button| button.kbd(run_shortcut))
-                    .tooltip(run_tooltip)
-                    .variant(if is_executing {
-                        ButtonVariant::Danger
-                    } else {
-                        ButtonVariant::Secondary
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.state == DocumentState::Executing {
-                            this.cancel_query(cx);
-                        } else {
-                            this.run_query(window, cx);
-                        }
-                    })),
-            )
+                    .variant(ButtonVariant::Danger)
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_query(cx))),
+                )
+            })
             .when(is_db_language, |el| {
                 el.child(
                     Button::new(
@@ -812,16 +787,18 @@ impl CodeDocument {
         let position_button = |id: &'static str, position: ResultsPosition, icon: AppIcon| {
             let selected = self.results_position == position;
 
+            // Same metrics as a segmented control's segment, so this switch
+            // and the Grid / JSON switch beside it read as one family.
             div()
                 .id(id)
                 .flex()
                 .items_center()
                 .justify_center()
-                .size_5()
+                .size(dbflux_components::tokens::Fields::SEGMENT_HEIGHT)
                 .rounded(Radii::SM)
                 .cursor_pointer()
                 .when(selected, |button| button.bg(theme.secondary))
-                .when(!selected, |button| button.hover(|d| d.bg(theme.muted)))
+                .when(!selected, |button| button.hover(|d| d.bg(theme.accent)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.results_position != position {
                         this.toggle_results_position(cx);
@@ -829,7 +806,7 @@ impl CodeDocument {
                 }))
                 .child(
                     Icon::new(icon)
-                        .size(ui(13.0))
+                        .size(dbflux_components::tokens::Fields::SEGMENT_ICON)
                         .when(!selected, |icon| icon.muted()),
                 )
         };
@@ -842,7 +819,8 @@ impl CodeDocument {
                 div()
                     .flex()
                     .items_center()
-                    .p(px(2.0))
+                    .p(dbflux_components::tokens::Fields::SEGMENT_TRACK_PADDING)
+                    .gap(dbflux_components::tokens::Fields::SEGMENT_TRACK_PADDING)
                     .rounded(Radii::MD)
                     .bg(theme.list_hover)
                     .child(position_button(

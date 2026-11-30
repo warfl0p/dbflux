@@ -271,34 +271,6 @@ impl Render for DataGridPanel {
         let aggregate_view =
             st.document_collection && st.document_tab == documents::CollectionTab::Aggregate;
 
-        // A query result draws its one result bar above the grid; every other
-        // source keeps it as the footer.
-        let bar_on_top = self.chrome.result_bar_extras.is_some();
-        let mut status_bar = (!schema_view && !aggregate_view && !table_side_view).then(|| {
-            self.render_status_bar(
-                st.row_count,
-                &st.exec_time,
-                st.is_paginated,
-                st.pagination_info.clone(),
-                st.total_pages,
-                st.can_prev,
-                st.can_next,
-                st.sort_info.clone(),
-                st.has_data,
-                // A document collection counts its staged edits in the view row.
-                if st.document_collection {
-                    0
-                } else {
-                    st.dirty_count
-                },
-                st.is_editable,
-                &st.theme,
-                window,
-                cx,
-            )
-            .into_any_element()
-        });
-
         div()
             .track_focus(&st.focus_handle)
             .flex()
@@ -352,13 +324,33 @@ impl Render for DataGridPanel {
             .when(st.show_panel_controls && st.shows_content_controls, |d| {
                 d.child(self.render_panel_controls_header(&st, cx))
             })
-            .when(bar_on_top, |d| d.children(status_bar.take()))
             .child(if table_side_view {
                 self.render_table_view_body(cx)
             } else {
                 self.render_content_body(&st, cx)
             })
-            .children(status_bar)
+            .when(!schema_view && !aggregate_view && !table_side_view, |d| {
+                d.child(self.render_status_bar(
+                    st.row_count,
+                    &st.exec_time,
+                    st.is_paginated,
+                    st.pagination_info,
+                    st.total_pages,
+                    st.can_prev,
+                    st.can_next,
+                    st.sort_info,
+                    st.has_data,
+                    // A document collection counts its staged edits in the view row.
+                    if st.document_collection {
+                        0
+                    } else {
+                        st.dirty_count
+                    },
+                    st.is_editable,
+                    &st.theme,
+                    cx,
+                ))
+            })
             .when_some(self.context_menu.as_ref(), |d, menu| {
                 d.child(self.render_context_menu(menu, st.is_editable, cx))
             })
@@ -1101,6 +1093,9 @@ pub(crate) fn refresh_split(
         refresh_dropdown,
     )
 }
+
+/// Id of the Record option in the result view switch.
+const RECORD_VIEW_ITEM_ID: &str = "result-view-record";
 
 impl DataGridPanel {
     /// The table view's two top rows (AppByzTable): the header with the
@@ -3538,7 +3533,6 @@ impl DataGridPanel {
         pending_change_count: usize,
         is_editable: bool,
         theme: &gpui_component::theme::Theme,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         // A grid of rows that cannot be edited says so next to its row count
@@ -3546,58 +3540,69 @@ impl DataGridPanel {
         let shows_read_only =
             !is_editable && self.collection.raw.is_none() && !self.result.columns.is_empty();
 
-        // A query result's bar sits above the grid and carries the host's
-        // actions; see `ChromeState::result_bar_extras`.
-        let on_top = self.chrome.result_bar_extras.is_some();
-        let extras = self
-            .chrome
-            .result_bar_extras
-            .clone()
-            .map(|extras| extras(window, cx));
-
         // Every source hosts its whole view switch here, Chart included, so a
         // table and a query result share one footer.
         let available_modes = self.available_result_view_modes(cx);
         let current_result_mode = self.chrome.result_view_mode;
 
-        let show_record_toggle = self.record_view_available();
         let record_mode = self.chrome.record_mode;
         let strong = ChromeColors::strong(theme);
         let muted = theme.muted_foreground;
         let panel = cx.entity().downgrade();
 
-        let view_switch =
-            (available_modes.len() > 1).then(|| {
-                let items: Vec<SegmentedItem> = available_modes
-                    .iter()
-                    .map(|mode| {
-                        SegmentedItem::new(
-                            SharedString::from(format!("result-view-{}", mode.label())),
-                            crate::labels::table_view_mode_label(*mode),
-                        )
-                    })
-                    .collect();
-                let modes = available_modes.clone();
+        // Record is a presentation of the grid, so it sits in the view switch
+        // next to Grid: Grid | Record | JSON | Chart. It is offered wherever
+        // the grid could be shown, and picking it switches to the grid first.
+        let offers_record = self.grid_table.table_state.is_some()
+            && !self.is_grouped_result()
+            && self.collection.raw.is_none()
+            && available_modes.contains(&ResultViewMode::Table);
+        let mut switch_items: Vec<SegmentedItem> = Vec::new();
+        for mode in &available_modes {
+            switch_items.push(SegmentedItem::new(
+                SharedString::from(format!("result-view-{}", mode.label())),
+                crate::labels::table_view_mode_label(*mode),
+            ));
+            if *mode == ResultViewMode::Table && offers_record {
+                switch_items.push(SegmentedItem::new(
+                    RECORD_VIEW_ITEM_ID,
+                    crate::labels::record_view_label(),
+                ));
+            }
+        }
+        let selected_item: SharedString =
+            if current_result_mode == ResultViewMode::Table && record_mode {
+                RECORD_VIEW_ITEM_ID.into()
+            } else {
+                format!("result-view-{}", current_result_mode.label()).into()
+            };
 
-                SegmentedControl::new(
-                    items,
-                    SharedString::from(format!("result-view-{}", current_result_mode.label())),
-                    move |selected, _, cx| {
-                        let Some(mode) = modes.iter().copied().find(|mode| {
-                            selected.as_ref() == format!("result-view-{}", mode.label())
-                        }) else {
-                            return;
-                        };
+        let view_switch = (switch_items.len() > 1).then(|| {
+            let modes = available_modes.clone();
 
-                        let updated = panel.update(cx, |this, cx| {
-                            this.set_result_view_mode(mode, cx);
-                        });
-                        if let Err(error) = updated {
-                            log::debug!("data grid released before its view switch: {error}");
-                        }
-                    },
-                )
-            });
+            SegmentedControl::new(switch_items, selected_item, move |selected, _, cx| {
+                let choice = if selected.as_ref() == RECORD_VIEW_ITEM_ID {
+                    Some((ResultViewMode::Table, true))
+                } else {
+                    modes
+                        .iter()
+                        .copied()
+                        .find(|mode| selected.as_ref() == format!("result-view-{}", mode.label()))
+                        .map(|mode| (mode, false))
+                };
+                let Some((mode, record)) = choice else {
+                    return;
+                };
+
+                let updated = panel.update(cx, |this, cx| {
+                    this.set_result_view_mode(mode, cx);
+                    this.set_record_mode(record, cx);
+                });
+                if let Err(error) = updated {
+                    log::debug!("data grid released before its view switch: {error}");
+                }
+            })
+        });
 
         // Idle facts (row count, read-only, sort) are plain text: an icon
         // marks only a state that needs attention.
@@ -3691,20 +3696,6 @@ impl DataGridPanel {
                 ))
             })
             .when_some(view_switch, |d, switch| d.child(switch))
-            // Grid / record presentation toggle. Mirrors the `i` binding so
-            // the mode is discoverable and reversible with the mouse alone.
-            .when(show_record_toggle, |d| {
-                d.child(
-                    Button::new("record-mode-toggle", crate::labels::record_view_label())
-                        .ghost()
-                        .icon(AppIcon::Columns)
-                        .selected(record_mode)
-                        .tab_stop(false)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.set_record_mode(!this.record_mode(), cx);
-                        })),
-                )
-            })
             .child(footer_item(
                 AppIcon::Rows3,
                 if self.collection.raw.is_some() {
@@ -3799,15 +3790,13 @@ impl DataGridPanel {
             .justify_end()
             .items_center()
             .gap(ResultMetrics::FOOTER_GAP)
-            .when(on_top, |d| d.children(self.render_result_search_field(cx)))
             .when(has_data, |d| d.child(self.render_export_button(cx)))
             .child(
                 div()
                     .flex_shrink_0()
                     .font_family(dbflux_components::fonts::editor_family(cx))
                     .child(exec_time.to_string()),
-            )
-            .children(extras);
+            );
 
         div()
             .debug_selector(|| "data-grid-footer".to_string())
@@ -3817,8 +3806,7 @@ impl DataGridPanel {
             .gap(ResultMetrics::FOOTER_GAP)
             .h(ResultMetrics::FOOTER_HEIGHT)
             .px(ResultMetrics::FOOTER_PADDING_X)
-            .when(on_top, |bar| bar.border_b_1())
-            .when(!on_top, |bar| bar.border_t_1())
+            .border_t_1()
             .border_color(theme.border)
             .bg(theme.background)
             .text_size(ResultMetrics::FOOTER_FONT)

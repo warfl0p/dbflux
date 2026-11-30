@@ -416,7 +416,7 @@ mod tests {
                 .with_menu_entries(menu)
                 .assert_covered(&frame);
             assert!(
-                checked.iter().any(|id| id == "run-query-btn"),
+                checked.iter().any(|id| id == "editor-more-actions"),
                 "{checked:?}"
             );
         }

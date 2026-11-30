@@ -1166,14 +1166,19 @@ impl ConnectRun {
                 }
             }
 
-            let message =
-                crate::labels::connected_toast_label(&connected_name, hook_warnings.len());
+            // A plain connect is shown by the row's dot and the status bar;
+            // only hook warnings are worth a toast.
+            let message = (!hook_warnings.is_empty()).then(|| {
+                crate::labels::connected_toast_label(&connected_name, hook_warnings.len())
+            });
 
             self.sidebar.update(cx, |sidebar, cx| {
-                sidebar.pending_toast = Some(PendingToast {
-                    message,
-                    is_error: false,
-                });
+                if let Some(message) = message {
+                    sidebar.pending_toast = Some(PendingToast {
+                        message,
+                        is_error: false,
+                    });
+                }
                 sidebar.refresh_tree(cx);
             });
         });

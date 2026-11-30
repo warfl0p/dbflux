@@ -191,8 +191,8 @@ impl SegmentBounds {
 
 /// A horizontal row of mutually-exclusive segments.
 ///
-/// - Track: `ChamferCut::CONTROL`, `theme.background` fill, 1 px `theme.border`
-///   line, `Fields::SEGMENT_TRACK_PADDING` inside.
+/// - Track: `ChamferCut::CONTROL` on the hover wash, no line,
+///   `Fields::SEGMENT_TRACK_PADDING` around and between the segments.
 /// - Segment: `Fields::SEGMENT_HEIGHT` tall, icon, label and optional count
 ///   6 px apart, `FontSizes::XS` in the interface face. The count is drawn
 ///   like a result tab's row count (`TabMetrics::RESULT_META_SIZE` mono,
@@ -506,14 +506,13 @@ impl RenderOnce for SegmentedControl {
             .flex()
             .flex_none()
             .items_center()
+            // The same space between segments as around them, on a borderless
+            // wash, so every gap inside the track reads the same.
             .p(Fields::SEGMENT_TRACK_PADDING)
+            .gap(Fields::SEGMENT_TRACK_PADDING)
             .font_family(crate::fonts::ui_family(cx))
             .text_size(FontSizes::XS)
-            .child(
-                Chamfer::new(ChamferCut::CONTROL)
-                    .fill(theme.background)
-                    .border(theme.border),
-            )
+            .child(Chamfer::new(ChamferCut::CONTROL).fill(theme.list_hover))
             .children(segments)
             .into_any_element()
     }

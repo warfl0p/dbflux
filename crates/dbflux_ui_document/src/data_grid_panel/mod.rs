@@ -780,14 +780,7 @@ struct ChromeState {
     record_mode: bool,
     derived_json: Option<String>,
     derived_text: Option<String>,
-    /// The host's result actions (Refresh, layout switch, maximize) drawn at
-    /// the right end of the result bar. When set, the bar sits above the
-    /// grid and holds the search field too, so the result has one bar.
-    result_bar_extras: Option<ResultBarExtras>,
 }
-
-/// Builds the host's actions for the result bar each frame.
-pub(crate) type ResultBarExtras = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// Row inspector rail integration.
 ///
@@ -1541,7 +1534,6 @@ impl DataGridPanel {
                 record_mode: false,
                 derived_json: None,
                 derived_text: None,
-                result_bar_extras: None,
             },
             result_search: result_search::ResultSearch::default(),
             inspector: InspectorState {

@@ -600,12 +600,12 @@ fn double_click_on_a_connection_connects_once_without_an_error(cx: &mut TestAppC
     fixture.state.read_with(cx, |state, _| {
         assert!(state.connections().contains_key(&profile_id));
     });
-    // An earlier error toast would sit under the success one, so the
-    // whole stack is counted, not only its top.
+    // A plain connect adds no toast (the row's dot and the status bar show
+    // it), so any toast here would be an error.
     assert_eq!(
         toast_stack(cx).0,
-        baseline_count + 1,
-        "only the success toast was added; no error hides beneath it"
+        baseline_count,
+        "a plain connect adds no toast, and no error toast either"
     );
 }
 

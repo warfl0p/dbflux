@@ -213,10 +213,6 @@ pub(crate) const DATA_GRID: SurfaceRegistry = SurfaceRegistry {
             KeyboardPath::Command(Command::ExportResults),
         ),
         (
-            "record-mode-toggle",
-            KeyboardPath::Command(Command::ToggleRecordView),
-        ),
-        (
             "refresh-action",
             KeyboardPath::Command(Command::RefreshSchema),
         ),
