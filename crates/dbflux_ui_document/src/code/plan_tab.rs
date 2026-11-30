@@ -191,8 +191,7 @@ impl CodeDocument {
             &buffer,
             state.cursor(),
             self.blank_line_delimits(cx),
-        )
-            && let Some(statement) = buffer.get(range.clone())
+        ) && let Some(statement) = buffer.get(range.clone())
         {
             let start = statements::line_at(&buffer, range.start);
             let end = start + statement.trim_end().matches('\n').count();

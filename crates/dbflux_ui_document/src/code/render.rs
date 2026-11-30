@@ -642,7 +642,9 @@ impl CodeDocument {
             .flex_col()
             .min_h_0()
             .bg(bg)
-            .when(has_tabs, |el| el.child(self.render_results_header(window, cx)))
+            .when(has_tabs, |el| {
+                el.child(self.render_results_header(window, cx))
+            })
             .child(
                 div()
                     .flex_1()

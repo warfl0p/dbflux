@@ -444,9 +444,9 @@ mod mod_049_general_settings_inspector_width;
 mod mod_050_cfg_telemetry;
 mod mod_050_general_settings_blank_line_delimiter;
 mod mod_051_general_settings_accent_color;
+mod mod_051_general_settings_error_toasts;
 mod mod_052_general_settings_mcp_approval_notifications;
 mod mod_053_snp_snippets;
-mod mod_051_general_settings_error_toasts;
 
 pub use mod_001_initial::MigrationImpl;
 pub use mod_002_audit_extended::MigrationImpl as MigrationImplAuditExtended;
