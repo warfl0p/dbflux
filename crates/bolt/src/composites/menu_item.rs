@@ -62,7 +62,6 @@ enum MenuItemColorRole {
     Muted,
     Danger,
     Strong,
-    Tint,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,8 +121,8 @@ fn menu_item_visual_state(item: &MenuItem, is_selected: bool) -> MenuItemVisualS
     if is_selected {
         return MenuItemVisualState {
             text_color: MenuItemColorRole::Strong,
-            icon_color: MenuItemColorRole::Tint,
-            submenu_color: MenuItemColorRole::Tint,
+            icon_color: MenuItemColorRole::Strong,
+            submenu_color: MenuItemColorRole::Strong,
             shortcut_color: MenuItemColorRole::Muted,
             background: Some(MenuItemBackgroundRole::Accent),
         };
@@ -144,7 +143,6 @@ fn resolve_menu_item_color(role: MenuItemColorRole, theme: &gpui_component::Them
         MenuItemColorRole::Muted => theme.muted_foreground,
         MenuItemColorRole::Danger => theme.danger,
         MenuItemColorRole::Strong => ChromeColors::strong(theme),
-        MenuItemColorRole::Tint => ChromeColors::tint(theme),
     }
 }
 
@@ -153,9 +151,9 @@ fn resolve_menu_item_background(
     theme: &gpui_component::Theme,
 ) -> Hsla {
     match role {
-        MenuItemBackgroundRole::Accent => {
-            ChromeColors::tint(theme).opacity(MenuMetrics::SELECTED_ALPHA)
-        }
+        // The highlighted row takes the neutral selected wash, as a sidebar
+        // row; the accent stays with pickers.
+        MenuItemBackgroundRole::Accent => theme.list_active,
         MenuItemBackgroundRole::DangerTint => theme.danger.opacity(MenuMetrics::SELECTED_ALPHA),
     }
 }
@@ -353,15 +351,10 @@ pub(crate) fn menu_row_with_ring(
                 .opacity(MenuMetrics::DISABLED_OPACITY)
         })
         .child(shape)
-        .child(match item.icon.clone() {
-            Some(icon) => Icon::new(icon)
-                .size(MenuMetrics::ICON)
-                .color(icon_color)
-                .into_any_element(),
-            None => div()
-                .flex_shrink_0()
-                .size(MenuMetrics::ICON)
-                .into_any_element(),
+        // Menus read as text: only a full-color mark (a database or file
+        // logo) keeps its slot; monochrome action glyphs are not drawn.
+        .when_some(item.icon.clone().filter(is_color_mark), |row, icon| {
+            row.child(Icon::new(icon).size(MenuMetrics::ICON).color(icon_color))
         })
         .child(match item.detail.clone() {
             None => div()
@@ -418,6 +411,11 @@ pub(crate) fn menu_row_with_ring(
         })
 }
 
+/// Whether `icon` is a full-color raster mark rather than a monochrome glyph.
+fn is_color_mark(icon: &IconSource) -> bool {
+    matches!(icon, IconSource::Svg(path) if path.ends_with(".png"))
+}
+
 /// Render a single menu item at a given index.
 ///
 /// `panel_id` is used to construct a unique element ID (`{panel_id}-item-{index}`).
@@ -446,7 +444,7 @@ pub fn render_menu_item(
     })
 }
 
-/// Render a menu header row: an optional icon and a short mono caption naming
+/// Render a menu header row: an optional icon and a short muted caption naming
 /// what the menu acts on (`workspace_id · row 2`).
 pub fn render_menu_header(item: &MenuItem, cx: &App) -> Div {
     let theme = cx.theme();
@@ -459,7 +457,7 @@ pub fn render_menu_header(item: &MenuItem, cx: &App) -> Div {
         .pt(MenuMetrics::HEADER_PADDING_TOP)
         .pb(MenuMetrics::HEADER_PADDING_BOTTOM)
         .px(MenuMetrics::HEADER_PADDING_X)
-        .font_family(crate::fonts::editor_family(cx))
+        .font_family(crate::fonts::ui_family(cx))
         .text_size(MenuMetrics::HEADER_FONT)
         .text_color(theme.muted_foreground)
         .whitespace_nowrap()
@@ -754,14 +752,14 @@ mod tests {
     }
 
     #[test]
-    fn selected_regular_item_uses_tint_wash_strong_text_and_tint_icon() {
+    fn selected_regular_item_uses_the_selected_wash_and_strong_text_and_icon() {
         let item = MenuItem::new("Open").shortcut("Enter").submenu();
         let state = menu_item_visual_state(&item, true);
 
         assert_eq!(state.background, Some(MenuItemBackgroundRole::Accent));
         assert_eq!(state.text_color, MenuItemColorRole::Strong);
-        assert_eq!(state.icon_color, MenuItemColorRole::Tint);
-        assert_eq!(state.submenu_color, MenuItemColorRole::Tint);
+        assert_eq!(state.icon_color, MenuItemColorRole::Strong);
+        assert_eq!(state.submenu_color, MenuItemColorRole::Strong);
     }
 
     #[test]
