@@ -368,6 +368,7 @@ impl Render for Workspace {
         let inspector_entity = self.workspace_inspector.clone();
 
         let desk = ChromeColors::desk(cx.theme());
+        let bar_border = cx.theme().border;
         let sidebar_collapsed = self.is_sidebar_collapsed(cx);
         let sidebar_context_menu = self.sidebar.read(cx).context_menu_state().cloned();
         let tab_context_menu = self.tab_bar.read(cx).context_menu_state().cloned();
@@ -486,6 +487,11 @@ impl Render for Workspace {
                     .items_center()
                     .w_full()
                     .min_h(TabMetrics::DOCUMENT_BAR_HEIGHT)
+                    // A line under the editor's context bar, so the split
+                    // handle below meets it instead of ending in the air.
+                    .when(document_actions.is_some(), |row| {
+                        row.border_b_1().border_color(bar_border)
+                    })
                     // ponytail: test builds keep the tab strip, which the
                     // close-prompt tests click; a setting if it is ever wanted back.
                     .when(cfg!(test) && has_tabs, |row| {
