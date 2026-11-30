@@ -623,6 +623,16 @@ impl ChromeColors {
         theme.popover
     }
 
+    /// Edge of the document card, the line between the sidebar and the
+    /// editor: `#2A2B2C` on dark, the island edge on light.
+    pub fn card_edge(theme: &gpui_component::Theme) -> Hsla {
+        if theme.mode.is_dark() {
+            Hsla::from(rgb(0x2A2B2C))
+        } else {
+            Self::island_edge(theme)
+        }
+    }
+
     /// Hairline that traces an island's outline, cuts included: white at
     /// 5 % on dark, strong text (`#141118`) at 6 % on light.
     pub fn island_edge(theme: &gpui_component::Theme) -> Hsla {

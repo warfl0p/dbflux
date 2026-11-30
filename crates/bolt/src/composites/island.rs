@@ -102,7 +102,7 @@ impl RenderOnce for Island {
                 theme.background,
                 ChamferCut::CARD,
                 Some(ChamferRing {
-                    color: ChromeColors::island_edge(theme),
+                    color: ChromeColors::card_edge(theme),
                     thickness: Borders::THIN,
                     offset: -Borders::THIN,
                     focus_visible: false,
