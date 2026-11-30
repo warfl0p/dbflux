@@ -557,29 +557,12 @@ impl BucketsTableDocument {
             .child(browse)
     }
 
+    /// The bucket and region counts. The keyboard shortcuts live in the
+    /// context menu and the tooltips, not in a hint bar.
     fn render_footer(&self, rows: &[&BucketRow], cx: &Context<Self>) -> impl IntoElement {
-        let hints = [
-            (Command::Execute, "document.buckets_table.footer.hint.open"),
-            (
-                Command::ExpandCollapse,
-                "document.buckets_table.footer.hint.properties",
-            ),
-            (
-                Command::ResultsAddRow,
-                "document.buckets_table.footer.hint.new",
-            ),
-            (Command::Delete, "document.buckets_table.footer.hint.delete"),
-        ]
-        .into_iter()
-        .filter_map(|(command, key)| {
-            table_shortcut(command).map(|shortcut| footer_key_hint(shortcut, dbflux_i18n::t!(key)))
-        });
-
         document_footer(cx)
             .h(ObjectStoreMetrics::FOOTER_HEIGHT)
-            .child(footer_item(AppIcon::Box, summary_line(rows), cx))
-            .child(div().flex_1())
-            .children(hints)
+            .child(summary_line(rows))
     }
 
     fn render_empty_state(&self) -> AnyElement {

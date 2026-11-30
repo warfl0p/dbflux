@@ -2250,9 +2250,9 @@ mod tests {
 
         assert_eq!(
             AuditDocument::short_level_label("warn"),
-            dbflux_i18n::t!("document.audit.level_chip.warn")
+            dbflux_i18n::t!("document.audit.level.warn")
         );
-        assert_eq!(AuditDocument::short_level_label("notice"), "NOTICE");
+        assert_eq!(AuditDocument::short_level_label("notice"), "notice");
     }
 
     const SOURCE_AND_ROW_KEYS: &[&str] = &[

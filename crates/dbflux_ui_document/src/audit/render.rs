@@ -118,16 +118,6 @@ fn format_duration_ms(duration_ms: Option<i64>) -> String {
     }
 }
 
-/// Badge tone of an event level.
-fn level_tone(level: &str) -> BadgeTone {
-    match level {
-        "error" | "fatal" => BadgeTone::Danger,
-        "warn" => BadgeTone::Warning,
-        "info" => BadgeTone::Info,
-        _ => BadgeTone::Neutral,
-    }
-}
-
 /// Status diamond of an event outcome.
 fn outcome_status(outcome: EventOutcome) -> Status {
     match outcome {
@@ -165,12 +155,12 @@ impl AuditDocument {
             .unwrap_or_else(|| "NULL".to_string())
     }
 
-    /// Level chip text for an audit row. An unrecognized level is shown as
-    /// its stored value in uppercase, as before translation.
+    /// Level text of an audit row, in sentence case ("Warning"). An
+    /// unrecognized level is shown as stored.
     pub(super) fn short_level_label(level: &str) -> String {
         dbflux_core::EventSeverity::from_str_repr(level)
-            .map(crate::labels::audit_level_chip_label)
-            .unwrap_or_else(|| level.to_uppercase())
+            .map(crate::labels::audit_level_label)
+            .unwrap_or_else(|| level.to_string())
     }
 
     /// Switches between the event table and the aggregated chart.
@@ -959,10 +949,24 @@ impl AuditDocument {
             let level_cell = Self::badge_cell(AuditColumns::LEVEL).when_some(
                 event.level.as_deref(),
                 |cell, level| {
-                    cell.child(Badge::new(
-                        Self::short_level_label(level),
-                        level_tone(level),
-                    ))
+                    // A dot and the level word; only an error colors the word.
+                    let (dot, word) = match level {
+                        "error" | "fatal" => (theme.danger, theme.danger),
+                        "warn" => (theme.warning, theme.foreground),
+                        _ => (theme.muted_foreground, theme.foreground),
+                    };
+                    cell.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(Feedback::STATUS_GAP)
+                            .text_color(word)
+                            .child(dbflux_components::primitives::status_diamond(
+                                dot,
+                                Feedback::STATUS_DIAMOND,
+                            ))
+                            .child(Self::short_level_label(level)),
+                    )
                 },
             );
 

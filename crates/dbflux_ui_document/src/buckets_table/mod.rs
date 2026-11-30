@@ -31,8 +31,8 @@ pub enum BucketsFocusMode {
 ///
 /// Rows come from `list_buckets`; region and versioning fill in lazily per row
 /// and the object count / total size are only ever computed on explicit user
-/// action (see `data.rs`). The table itself is keyboard-first: every action in
-/// the footer hint bar is reachable without the mouse.
+/// action (see `data.rs`). The table itself is keyboard-first: every action
+/// has a key, listed in the context menu.
 pub struct BucketsTableDocument {
     id: DocumentId,
     title: String,

@@ -364,11 +364,8 @@ impl TasksPanel {
 
     fn render_header(&self, counts: HeaderCounts, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = cx.theme();
-        let title_color = if self.focused {
-            ChromeColors::tint(theme)
-        } else {
-            ChromeColors::strong(theme)
-        };
+        let title_color = ChromeColors::strong(theme);
+        let working = counts.running + counts.cancelling > 0;
 
         div()
             .id("tasks-panel-header")
@@ -389,11 +386,14 @@ impl TasksPanel {
                     .size(ShellMetrics::TASK_CHEVRON)
                     .color(theme.muted_foreground),
             )
-            .child(
-                Icon::new(AppIcon::Loader)
-                    .size(ShellMetrics::TASK_ICON)
-                    .color(ChromeColors::tint(theme)),
-            )
+            // The spinner marks work in flight; an idle panel shows none.
+            .when(working, |header| {
+                header.child(
+                    Icon::new(AppIcon::Loader)
+                        .size(ShellMetrics::TASK_ICON)
+                        .color(theme.muted_foreground),
+                )
+            })
             .child(
                 Text::body(dbflux_i18n::t!("tasks_panel.title"))
                     .font_weight(FontWeight::SEMIBOLD)
@@ -469,7 +469,7 @@ impl TasksPanel {
         let track = theme.secondary;
         let fill = theme.primary;
         let danger = theme.danger;
-        let selected_fill = ChromeColors::tint(theme).opacity(ShellMetrics::TASK_SELECTED_ALPHA);
+        let selected_fill = theme.list_active;
         let reason_id = SharedString::from(format!("task-reason-{task_id}"));
         let reason = Self::reason_sub_row(view, reason_id, theme);
         let stages = (!view.stages.is_empty()).then(|| {

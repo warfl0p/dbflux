@@ -947,13 +947,6 @@ document:
         obj: "obj"
   audit:
     title: "Auditoría"
-    level_chip:
-      trace: "TRAZA"
-      debug: "DEPUR"
-      info: "INFO"
-      warn: "AVISO"
-      error: "ERROR"
-      fatal: "FATAL"
     pager:
       range: "%{start}-%{end} de %{total} %{unit}"
     actor:
@@ -1118,11 +1111,6 @@ document:
       regions:
         one: "%{count} región"
         many: "%{count} regiones"
-      hint:
-        open: "abrir"
-        properties: "detalles"
-        delete: "eliminar vacío"
-        new: "nuevo"
     empty:
       loading: "Cargando buckets…"
       error: Error al listar buckets

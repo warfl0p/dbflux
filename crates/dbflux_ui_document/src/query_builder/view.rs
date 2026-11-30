@@ -142,15 +142,10 @@ fn render_header(
         .border_b_1()
         .border_color(theme.border)
         .child(
-            Icon::new(AppIcon::SquareFunction)
-                .size(BuilderMetrics::HEADER_ICON)
-                .color(ChromeColors::tint(theme)),
-        )
-        .child(
             div()
                 .min_w_0()
                 .truncate()
-                .font_weight(FontWeight::BOLD)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(ChromeColors::strong(theme))
                 .child(SharedString::from(title)),
         )
@@ -323,31 +318,23 @@ fn render_sections(
             let mut body = sections_container()
                 .child(section_card_with_badge(
                     dbflux_i18n::t!("document.query_builder.section.columns"),
-                    AppIcon::Columns,
                     columns_badge,
-                    theme,
                     columns_body,
                 ))
                 .child(section_card_with_badge(
                     dbflux_i18n::t!("document.query_builder.section.filters"),
-                    AppIcon::ListFilter,
                     filters_badge,
-                    theme,
                     filters_body,
                 ))
                 .when_some(joins_body, |body, joins_body| {
                     body.child(section_card(
                         dbflux_i18n::t!("document.query_builder.section.joins"),
-                        AppIcon::Layers,
-                        theme,
                         joins_body,
                     ))
                 })
                 .when_some(group_by_body, |body, group_by_body| {
                     body.child(section_card(
                         dbflux_i18n::t!("document.query_builder.section.group_by_aggregates"),
-                        AppIcon::Layers,
-                        theme,
                         group_by_body,
                     ))
                 });
@@ -356,19 +343,12 @@ fn render_sections(
                 let having_body = group_by::render_having(panel, cx).into_any_element();
                 body = body.child(section_card(
                     dbflux_i18n::t!("document.query_builder.section.having"),
-                    AppIcon::ListFilter,
-                    theme,
                     having_body,
                 ));
             }
 
-            body.child(section_card(
-                sort_title,
-                AppIcon::ArrowUpDown,
-                theme,
-                sort_body,
-            ))
-            .into_any_element()
+            body.child(section_card(sort_title, sort_body))
+                .into_any_element()
         }
         BuilderMode::Update => {
             let assignments_body = assignments::render_assignments(panel, cx).into_any_element();
@@ -378,20 +358,14 @@ fn render_sections(
             sections_container()
                 .child(section_card(
                     dbflux_i18n::t!("document.query_builder.section.set"),
-                    AppIcon::Pencil,
-                    theme,
                     assignments_body,
                 ))
                 .child(section_card(
                     dbflux_i18n::t!("document.query_builder.section.filters_where"),
-                    AppIcon::ListFilter,
-                    theme,
                     filters_body,
                 ))
                 .child(section_card(
                     dbflux_i18n::t!("document.query_builder.section.execution"),
-                    AppIcon::Play,
-                    theme,
                     execution_body,
                 ))
                 .into_any_element()
@@ -403,14 +377,10 @@ fn render_sections(
             sections_container()
                 .child(section_card(
                     dbflux_i18n::t!("document.query_builder.section.filters_where"),
-                    AppIcon::ListFilter,
-                    theme,
                     filters_body,
                 ))
                 .child(section_card(
                     dbflux_i18n::t!("document.query_builder.section.execution"),
-                    AppIcon::Play,
-                    theme,
                     execution_body,
                 ))
                 .into_any_element()
@@ -492,9 +462,7 @@ fn render_preview_pane(
 
     section_card_with_trailing(
         dbflux_i18n::t!("document.query_builder.section.sql_preview"),
-        AppIcon::Code,
         Some(status.into_any_element()),
-        theme,
         body,
     )
 }
@@ -502,37 +470,22 @@ fn render_preview_pane(
 /// A section card (P1Builder): the input cut on the ground with a line
 /// border, 12 px padding and 10 px gap, headed by a tint icon and the
 /// uppercase label.
-fn section_card(
-    title: impl Into<SharedString>,
-    icon: AppIcon,
-    theme: &Theme,
-    body: AnyElement,
-) -> impl IntoElement {
-    section_card_with_trailing(title, icon, None, theme, body)
+fn section_card(title: impl Into<SharedString>, body: AnyElement) -> impl IntoElement {
+    section_card_with_trailing(title, None, body)
 }
 
 /// A section card with a badge at the right of its header.
 fn section_card_with_badge(
     title: impl Into<SharedString>,
-    icon: AppIcon,
     badge: Option<Badge>,
-    theme: &Theme,
     body: AnyElement,
 ) -> impl IntoElement {
-    section_card_with_trailing(
-        title,
-        icon,
-        badge.map(IntoElement::into_any_element),
-        theme,
-        body,
-    )
+    section_card_with_trailing(title, badge.map(IntoElement::into_any_element), body)
 }
 
 fn section_card_with_trailing(
     title: impl Into<SharedString>,
-    icon: AppIcon,
     trailing: Option<AnyElement>,
-    theme: &Theme,
     body: AnyElement,
 ) -> impl IntoElement {
     let title: SharedString = title.into();
@@ -545,21 +498,11 @@ fn section_card_with_trailing(
         .gap(BuilderMetrics::CARD_GAP)
         .p(BuilderMetrics::CARD_PADDING)
         .child(
-            Chamfer::new(ChamferCut::INPUT)
-                .fill(theme.background)
-                .border(theme.border),
-        )
-        .child(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap(BuilderMetrics::CARD_HEADER_GAP)
-                .child(
-                    Icon::new(icon)
-                        .size(BuilderMetrics::CARD_ICON)
-                        .color(ChromeColors::tint(theme)),
-                )
                 .child(Text::label(title).font_size(BuilderMetrics::CARD_LABEL_FONT))
                 .child(div().flex_1())
                 .children(trailing),

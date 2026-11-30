@@ -947,13 +947,6 @@ document:
         obj: "obj"
   audit:
     title: "감사"
-    level_chip:
-      trace: "추적"
-      debug: "디버그"
-      info: "정보"
-      warn: "경고"
-      error: "오류"
-      fatal: "치명적"
     pager:
       range: "전체 %{total} %{unit} 중 %{start}-%{end}"
     actor:
@@ -1118,11 +1111,6 @@ document:
       regions:
         one: "리전 %{count}개"
         many: "리전 %{count}개"
-      hint:
-        open: "탐색"
-        properties: "상세"
-        delete: "빈 버킷 삭제"
-        new: "새로 만들기"
     empty:
       loading: "버킷을 불러오는 중…"
       error: 버킷 목록을 조회하지 못했습니다

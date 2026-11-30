@@ -944,13 +944,6 @@ document:
         obj: "obj"
   audit:
     title: "Auditoria"
-    level_chip:
-      trace: "TRACE"
-      debug: "DEBUG"
-      info: "INFO"
-      warn: "WARN"
-      error: "ERROR"
-      fatal: "FATAL"
     pager:
       range: "%{start}-%{end} de %{total} %{unit}"
     actor:
@@ -1115,11 +1108,6 @@ document:
       regions:
         one: "%{count} região"
         many: "%{count} regiões"
-      hint:
-        open: "navegar"
-        properties: "detalhes"
-        delete: "excluir vazio"
-        new: "novo"
     empty:
       loading: "Carregando buckets…"
       error: Falha ao listar os buckets

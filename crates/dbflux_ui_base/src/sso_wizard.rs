@@ -8,8 +8,6 @@ use dbflux_components::modals::{Modal, modal_frame};
 #[cfg(feature = "aws")]
 use dbflux_components::primitives::Icon;
 use dbflux_components::primitives::Text;
-#[cfg(feature = "aws")]
-use dbflux_components::tokens::PaletteMetrics;
 use dbflux_components::tokens::{ChromeColors, ModalMetrics, ui};
 use dbflux_core::keymap_types::ContextId;
 use dbflux_core::{AuthProfile, LogErr};
@@ -386,7 +384,6 @@ fn discovered_row(
     cx: &App,
 ) -> Stateful<Div> {
     let theme = cx.theme();
-    let tint = ChromeColors::tint(theme);
 
     div()
         .id(id)

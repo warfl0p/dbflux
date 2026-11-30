@@ -947,13 +947,6 @@ document:
         obj: "obj"
   audit:
     title: "审计"
-    level_chip:
-      trace: "跟踪"
-      debug: "调试"
-      info: "信息"
-      warn: "警告"
-      error: "错误"
-      fatal: "致命"
     pager:
       range: "第 %{start}-%{end} 条，共 %{total} %{unit}"
     actor:
@@ -1118,11 +1111,6 @@ document:
       regions:
         one: "%{count} 个区域"
         many: "%{count} 个区域"
-      hint:
-        open: "浏览"
-        properties: "详情"
-        delete: "删除空存储桶"
-        new: "新建"
     empty:
       loading: 正在加载存储桶…
       error: 列出存储桶失败

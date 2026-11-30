@@ -158,11 +158,6 @@ fn render_header(
         .border_b_1()
         .border_color(theme.border)
         .child(
-            Icon::new(AppIcon::ListFilter)
-                .size(BuilderMetrics::HEADER_ICON)
-                .color(ChromeColors::tint(theme)),
-        )
-        .child(
             div().flex_1().min_w(NAME_MIN_WIDTH).child(
                 Input::new(&panel.name_input)
                     .id("doc-builder-query-name")
@@ -174,7 +169,7 @@ fn render_header(
             div()
                 .min_w_0()
                 .truncate()
-                .font_weight(FontWeight::BOLD)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(ChromeColors::strong(theme))
                 .child(SharedString::from(panel.collection.name.clone())),
         )
@@ -384,9 +379,7 @@ fn render_body(
         let root = panel.draft.filter.clone();
         card(
             dbflux_i18n::t!("document.collection.builder.section.filter"),
-            AppIcon::ListFilter,
             filter_badge,
-            theme,
             render_group(panel, &root, true, theme, cx),
         )
     };
@@ -394,8 +387,6 @@ fn render_body(
     let project_card = if aggregate {
         disabled_card(
             dbflux_i18n::t!("document.collection.builder.section.project"),
-            AppIcon::Columns,
-            theme,
             div()
                 .id("doc-builder-project-disabled")
                 .child(caption(
@@ -407,34 +398,26 @@ fn render_body(
     } else {
         card(
             dbflux_i18n::t!("document.collection.builder.section.project"),
-            AppIcon::Columns,
             None,
-            theme,
             render_projection(panel, theme, cx),
         )
     };
 
     let sort_card = card(
         dbflux_i18n::t!("document.collection.builder.section.sort"),
-        AppIcon::ArrowUpDown,
         None,
-        theme,
         render_sort(panel, theme, cx),
     );
 
     let group_card = match panel.draft.group.clone().filter(|_| aggregate) {
         Some(stage) => card(
             dbflux_i18n::t!("document.collection.builder.section.group_stage"),
-            AppIcon::ChartColumnBig,
             None,
-            theme,
             render_group_stage(panel, &stage, theme, cx),
         ),
         None => card(
             dbflux_i18n::t!("document.collection.builder.section.group"),
-            AppIcon::ChartColumnBig,
             None,
-            theme,
             render_add_group_stage(panel, theme, cx),
         ),
     };
@@ -483,15 +466,9 @@ fn render_body(
         )
 }
 
-/// A section card: the input cut on the ground with a line border, headed by
-/// a tint icon, the uppercase label and an optional trailing element.
-fn card(
-    title: String,
-    icon: AppIcon,
-    trailing: Option<AnyElement>,
-    theme: &Theme,
-    body: AnyElement,
-) -> AnyElement {
+/// A section: its muted label and an optional trailing element over the
+/// body, with no card edge or icon.
+fn card(title: String, trailing: Option<AnyElement>, body: AnyElement) -> AnyElement {
     div()
         .relative()
         .flex()
@@ -500,20 +477,10 @@ fn card(
         .gap(BuilderMetrics::CARD_GAP)
         .p(BuilderMetrics::CARD_PADDING)
         .child(
-            Chamfer::new(ChamferCut::INPUT)
-                .fill(theme.background)
-                .border(theme.border),
-        )
-        .child(
             div()
                 .flex()
                 .items_center()
                 .gap(BuilderMetrics::CARD_HEADER_GAP)
-                .child(
-                    Icon::new(icon)
-                        .size(BuilderMetrics::CARD_ICON)
-                        .color(ChromeColors::tint(theme)),
-                )
                 .child(Text::label(title).font_size(BuilderMetrics::CARD_LABEL_FONT))
                 .child(div().flex_1())
                 .children(trailing),
@@ -524,10 +491,10 @@ fn card(
 
 /// A card for a section that does not apply in the current mode: dimmed,
 /// with the reason as its body.
-fn disabled_card(title: String, icon: AppIcon, theme: &Theme, body: AnyElement) -> AnyElement {
+fn disabled_card(title: String, body: AnyElement) -> AnyElement {
     div()
         .opacity(0.6)
-        .child(card(title, icon, None, theme, body))
+        .child(card(title, None, body))
         .into_any_element()
 }
 
@@ -1729,9 +1696,7 @@ fn render_match_card(
 
     card(
         dbflux_i18n::t!("document.collection.builder.section.filter"),
-        AppIcon::ListFilter,
         Some(trailing),
-        theme,
         body,
     )
 }
@@ -2166,9 +2131,7 @@ fn render_preview_pane(panel: &DocumentBuilderPanel, theme: &Theme, cx: &App) ->
         .pb(BuilderMetrics::SECTION_GAP)
         .child(card(
             dbflux_i18n::t!("document.collection.builder.section.preview"),
-            AppIcon::Code,
             Some(Badge::new(mode_label, BadgeTone::Neutral).into_any_element()),
-            theme,
             render_preview(panel, theme, cx),
         ))
         .into_any_element()

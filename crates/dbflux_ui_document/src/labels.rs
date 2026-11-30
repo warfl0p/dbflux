@@ -1136,21 +1136,6 @@ pub(crate) fn audit_category_label(category: dbflux_core::EventCategory) -> Stri
     }
 }
 
-/// Short uppercase chip shown for a [`dbflux_core::EventSeverity`] in an
-/// audit row.
-pub(crate) fn audit_level_chip_label(level: dbflux_core::EventSeverity) -> String {
-    use dbflux_core::EventSeverity;
-
-    match level {
-        EventSeverity::Trace => dbflux_i18n::t!("document.audit.level_chip.trace"),
-        EventSeverity::Debug => dbflux_i18n::t!("document.audit.level_chip.debug"),
-        EventSeverity::Info => dbflux_i18n::t!("document.audit.level_chip.info"),
-        EventSeverity::Warn => dbflux_i18n::t!("document.audit.level_chip.warn"),
-        EventSeverity::Error => dbflux_i18n::t!("document.audit.level_chip.error"),
-        EventSeverity::Fatal => dbflux_i18n::t!("document.audit.level_chip.fatal"),
-    }
-}
-
 /// Label for a [`dbflux_core::EventOutcome`] shown in the audit viewer's
 /// detail pane.
 ///
@@ -3914,11 +3899,10 @@ mod tests {
         assignment_value_kind_label, audit_actor_type_label, audit_category_label,
         audit_event_source_connection_not_found, audit_events_load_failed,
         audit_export_exported_toast, audit_export_failed_error,
-        audit_export_unsupported_source_toast, audit_export_write_failed_error,
-        audit_level_chip_label, audit_level_label, audit_loading_event_stream_task_label,
-        audit_outcome_label, auto_refresh_unavailable_toast, bool_op_label,
-        bucket_encryption_choice_label, buckets_table_summary_line, builder_mode_label,
-        bulk_delete_success_label, chart_degraded_copy, chart_dock_shape_label,
+        audit_export_unsupported_source_toast, audit_export_write_failed_error, audit_level_label,
+        audit_loading_event_stream_task_label, audit_outcome_label, auto_refresh_unavailable_toast,
+        bool_op_label, bucket_encryption_choice_label, buckets_table_summary_line,
+        builder_mode_label, bulk_delete_success_label, chart_degraded_copy, chart_dock_shape_label,
         chart_rail_why_text, chart_save_failed_error, chart_save_no_profile_binding_error,
         chart_saved_toast, chart_toolbar_points_label, comparator_label,
         configure_chart_kind_label, context_menu_clipboard_copied_toast,
@@ -5325,50 +5309,6 @@ mod tests {
         }
     }
 
-    fn audit_level_chip_key(level: EventSeverity) -> &'static str {
-        match level {
-            EventSeverity::Trace => "document.audit.level_chip.trace",
-            EventSeverity::Debug => "document.audit.level_chip.debug",
-            EventSeverity::Info => "document.audit.level_chip.info",
-            EventSeverity::Warn => "document.audit.level_chip.warn",
-            EventSeverity::Error => "document.audit.level_chip.error",
-            EventSeverity::Fatal => "document.audit.level_chip.fatal",
-        }
-    }
-
-    fn assert_key_resolves_in_every_locale(key: &str) {
-        for locale in ["en", "es", "ko", "zh_Hans"] {
-            let value = dbflux_i18n::t!(key, locale = locale);
-
-            assert!(!value.is_empty(), "{key} resolved empty in {locale}");
-            assert_ne!(value, key, "{key} resolved to its own key in {locale}");
-            assert_ne!(
-                value,
-                format!("{locale}.{key}"),
-                "{key} missing from {locale} catalog"
-            );
-        }
-    }
-
-    #[test]
-    fn audit_level_chip_label_maps_every_variant_to_a_key_in_every_locale() {
-        for level in ALL_EVENT_SEVERITIES {
-            let key = audit_level_chip_key(*level);
-
-            assert_eq!(audit_level_chip_label(*level), dbflux_i18n::t!(key));
-            assert_key_resolves_in_every_locale(key);
-        }
-
-        assert_eq!(
-            dbflux_i18n::t!("document.audit.level_chip.warn", locale = "en"),
-            "WARN"
-        );
-        assert_ne!(
-            dbflux_i18n::t!("document.audit.level_chip.warn", locale = "en"),
-            dbflux_i18n::t!("document.audit.level_chip.warn", locale = "es")
-        );
-    }
-
     #[test]
     fn audit_category_label_differs_between_locales() {
         let en = dbflux_i18n::t!("document.audit.category.query", locale = "en");
@@ -6185,9 +6125,6 @@ mod tests {
             "document.buckets_table.footer.buckets.many",
             "document.buckets_table.footer.regions.one",
             "document.buckets_table.footer.regions.many",
-            "document.buckets_table.footer.hint.open",
-            "document.buckets_table.footer.hint.properties",
-            "document.buckets_table.footer.hint.delete",
             "document.buckets_table.empty.loading",
             "document.buckets_table.empty.error",
             "document.buckets_table.empty.error_detail",

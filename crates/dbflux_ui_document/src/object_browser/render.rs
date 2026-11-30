@@ -78,8 +78,25 @@ pub(super) fn storage_class_style(storage_class: Option<&str>) -> StorageClassSt
     }
 }
 
+/// Display name of an S3 storage class, as the AWS console writes it
+/// ("Standard-IA", "Glacier IR"). An unknown class is shown as reported.
 pub(super) fn storage_class_label(storage_class: Option<&str>) -> String {
-    storage_class.unwrap_or("STANDARD").to_uppercase()
+    let raw = storage_class.unwrap_or("STANDARD");
+    let name = match raw.to_uppercase().as_str() {
+        "STANDARD" => "Standard",
+        "STANDARD_IA" => "Standard-IA",
+        "ONEZONE_IA" => "One Zone-IA",
+        "INTELLIGENT_TIERING" => "Intelligent-Tiering",
+        "GLACIER_IR" => "Glacier IR",
+        "GLACIER" => "Glacier",
+        "DEEP_ARCHIVE" => "Deep Archive",
+        "REDUCED_REDUNDANCY" => "Reduced redundancy",
+        "EXPRESS_ONEZONE" => "Express One Zone",
+        "OUTPOSTS" => "Outposts",
+        "SNOW" => "Snow",
+        _ => return raw.to_string(),
+    };
+    name.to_string()
 }
 
 /// Icon for an object, chosen from its file extension. Prefixes always use the
@@ -1008,8 +1025,10 @@ mod tests {
     /// default rather than a placeholder.
     #[test]
     fn storage_class_label_defaults_to_standard() {
-        assert_eq!(storage_class_label(None), "STANDARD");
-        assert_eq!(storage_class_label(Some("glacier")), "GLACIER");
+        assert_eq!(storage_class_label(None), "Standard");
+        assert_eq!(storage_class_label(Some("glacier")), "Glacier");
+        assert_eq!(storage_class_label(Some("STANDARD_IA")), "Standard-IA");
+        assert_eq!(storage_class_label(Some("VENDOR_X")), "VENDOR_X");
     }
 
     /// T24: the row icon follows the key's extension, with a generic file

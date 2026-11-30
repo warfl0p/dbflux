@@ -274,7 +274,6 @@ impl KeyValueDocument {
     ) -> AnyElement {
         let theme = cx.theme().clone();
         let strong = ChromeColors::strong(&theme);
-        let tint = ChromeColors::tint(&theme);
 
         let Some(entry) = self.keys.get(key_index) else {
             return div().into_any_element();
@@ -342,18 +341,7 @@ impl KeyValueDocument {
             .font_family(dbflux_components::fonts::editor_family(cx))
             .text_size(KeyValueMetrics::LIST_ROW_FONT)
             .cursor_pointer()
-            .when(selected, |row| {
-                row.bg(tint.opacity(KeyValueMetrics::SELECTED_ROW_ALPHA))
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top_0()
-                            .bottom_0()
-                            .w(Borders::MEDIUM)
-                            .bg(tint),
-                    )
-            })
+            .when(selected, |row| row.bg(theme.list_active))
             .when(!selected, |row| row.hover(|row| row.bg(theme.list_hover)))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -408,7 +396,6 @@ impl KeyValueDocument {
 
     fn render_search_card(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
-        let tint = ChromeColors::tint(theme);
         let strong = ChromeColors::strong(theme);
         let match_count = self.keys.len();
 
@@ -443,7 +430,7 @@ impl KeyValueDocument {
                     .child(
                         Icon::new(AppIcon::Loader)
                             .size(KeyValueMetrics::SEARCH_CARD_ICON)
-                            .color(tint),
+                            .color(theme.muted_foreground),
                     )
                     .child(title),
             )
@@ -485,7 +472,6 @@ impl KeyValueDocument {
     fn render_key_list_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
         let strong = ChromeColors::strong(theme);
-        let tint = ChromeColors::tint(theme);
         let filtered = self.is_filtered_scan(cx);
         let scanning = self.runner.is_primary_active();
 
@@ -553,11 +539,7 @@ impl KeyValueDocument {
                     AppIcon::ChartSpline
                 })
                 .size(KeyValueMetrics::FOOTER_ICON)
-                .color(if scanning {
-                    tint
-                } else {
-                    theme.muted_foreground
-                }),
+                .color(theme.muted_foreground),
             )
             .child(summary)
             .when(self.key_total.is_some(), |footer| {
