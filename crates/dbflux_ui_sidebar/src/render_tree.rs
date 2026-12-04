@@ -2,7 +2,7 @@ use super::*;
 use crate::connection_failure::ConnectionFailure;
 use dbflux_components::controls::Button;
 use dbflux_components::icons::AppIcon;
-use dbflux_components::primitives::{Icon, Status, StatusIndicator, Text};
+use dbflux_components::primitives::{Icon, Status, StatusIndicator, Text, format_latency};
 use dbflux_components::tokens::{ChromeColors, ShellMetrics, TreeMetrics};
 use gpui::FontWeight;
 use std::time::Duration;
@@ -586,19 +586,31 @@ pub(super) fn render_tree_item(
                             .child(count),
                     )
                 })
+                // Same layout as `render_connect_failure_status`, so the dots of
+                // connected and failed rows line up in one column.
                 .when_some(connection_status, |el, (status, latency)| {
-                    let indicator = StatusIndicator::new(status);
-                    let indicator = match latency {
-                        Some(latency) => indicator.latency(latency),
-                        None => indicator,
-                    };
+                    let color = status.color(theme);
 
                     el.child(
                         div()
+                            .flex()
                             .flex_shrink_0()
+                            .items_center()
+                            .gap(ShellMetrics::ROW_STATUS_GAP)
                             .ml(TreeMetrics::GAP)
-                            .text_size(TreeMetrics::META_FONT)
-                            .child(indicator),
+                            .text_size(ShellMetrics::ROW_STATUS_FONT)
+                            .text_color(color)
+                            .when_some(latency, |status, latency| {
+                                status.child(format_latency(latency))
+                            })
+                            .child(
+                                div().p(ShellMetrics::ROW_STATUS_GAP).child(
+                                    div()
+                                        .size(ShellMetrics::FAILURE_DOT)
+                                        .rounded_full()
+                                        .bg(color),
+                                ),
+                            ),
                     )
                 })
                 .when_some(connecting_tooltip, |el, tooltip| {
