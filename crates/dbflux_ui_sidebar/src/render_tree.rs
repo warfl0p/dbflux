@@ -392,6 +392,8 @@ pub(super) fn render_tree_item(
     let mut list_item = ListItem::new(ix)
         .h(TreeMetrics::ROW_HEIGHT)
         .mx(TreeMetrics::ROW_INSET)
+        // The row's last slot is the menu button, which pads itself.
+        .pr(TreeMetrics::ROW_INSET)
         .rounded(Radii::MD)
         .when(selected && !is_pending_delete, |el| {
             el.bg(theme.list_active)
@@ -604,7 +606,7 @@ pub(super) fn render_tree_item(
                                 status.child(format_latency(latency))
                             })
                             .child(
-                                div().p(ShellMetrics::ROW_STATUS_GAP).child(
+                                div().py(ShellMetrics::ROW_STATUS_GAP).px(px(2.0)).child(
                                     div()
                                         .size(ShellMetrics::FAILURE_DOT)
                                         .rounded_full()
@@ -1301,7 +1303,8 @@ fn render_connect_failure_status(
                 .id(SharedString::from(format!(
                     "connect-error-dot-{profile_id}"
                 )))
-                .p(ShellMetrics::ROW_STATUS_GAP)
+                .py(ShellMetrics::ROW_STATUS_GAP)
+                .px(px(2.0))
                 .child(
                     div()
                         .size(ShellMetrics::FAILURE_DOT)
