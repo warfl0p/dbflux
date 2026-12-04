@@ -99,6 +99,50 @@ pub(crate) const SIDEBAR_HEADER: SurfaceRegistry = SurfaceRegistry {
     ],
 };
 
+/// The connections tree rows. Rows are walked with `j`/`k` and the arrows,
+/// and the selected row takes the same actions as its controls.
+pub(crate) const SIDEBAR_TREE: SurfaceRegistry = SurfaceRegistry {
+    name: "sidebar connections tree",
+    contexts: &[ContextId::Sidebar],
+    entries: &[
+        ("row-*", KeyboardPath::Command(Command::SelectNext)),
+        ("chevron-*", KeyboardPath::Command(Command::ExpandCollapse)),
+        ("menu-btn-*", KeyboardPath::Command(Command::OpenItemMenu)),
+        // The inline Retry of a failed profile: the item menu lists Retry.
+        (
+            "connect-error-*",
+            KeyboardPath::Command(Command::OpenItemMenu),
+        ),
+    ],
+};
+
+/// The error block under a profile whose last connect failed. Its rows are
+/// not selectable, so its buttons are reached from the profile row: the item
+/// menu (`m`) lists Retry, Edit and Dismiss error, and the audit viewer has
+/// its own command.
+pub(crate) const SIDEBAR_CONNECT_FAILURE: SurfaceRegistry = SurfaceRegistry {
+    name: "sidebar connect failure block",
+    contexts: &[ContextId::Sidebar],
+    entries: &[
+        (
+            "connect-failure-retry-*",
+            KeyboardPath::Command(Command::OpenItemMenu),
+        ),
+        (
+            "connect-failure-edit-*",
+            KeyboardPath::Command(Command::OpenItemMenu),
+        ),
+        (
+            "connect-failure-dismiss-*",
+            KeyboardPath::Command(Command::OpenItemMenu),
+        ),
+        (
+            "connect-failure-audit-*",
+            KeyboardPath::Command(Command::OpenAuditViewer),
+        ),
+    ],
+};
+
 pub(crate) const TASKS_PANEL: SurfaceRegistry = SurfaceRegistry {
     name: "tasks panel",
     contexts: &[ContextId::BackgroundTasks],
@@ -193,6 +237,8 @@ pub(crate) fn registries() -> Vec<SurfaceRegistry> {
     vec![
         SHELL,
         SIDEBAR_HEADER,
+        SIDEBAR_TREE,
+        SIDEBAR_CONNECT_FAILURE,
         TASKS_PANEL,
         NOTIFICATIONS,
         TOASTS,

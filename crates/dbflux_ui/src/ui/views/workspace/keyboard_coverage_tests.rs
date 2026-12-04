@@ -17,8 +17,8 @@
 //! the tab's own chord) and that their menu key opens their menu.
 
 use super::keyboard_coverage::{
-    NOTIFICATIONS, PANE_ACTIONS_MENU, ROOT_SECTION_ACTION_CONFIRM, SHELL, SIDEBAR_HEADER,
-    TASKS_PANEL, TOASTS,
+    NOTIFICATIONS, PANE_ACTIONS_MENU, ROOT_SECTION_ACTION_CONFIRM, SHELL, SIDEBAR_CONNECT_FAILURE,
+    SIDEBAR_HEADER, SIDEBAR_TREE, TASKS_PANEL, TOASTS,
 };
 use crate::keymap::{Command, ContextId};
 use crate::ui::views::workspace::Workspace;
@@ -129,6 +129,30 @@ impl Harness<'_> {
         self.window.run_until_parked();
     }
 
+    /// Adds a profile to the connections tree and records a failed connect
+    /// for it, which shows the error block under its row.
+    fn add_profile_with_connect_failure(&mut self) {
+        let app_state = self
+            .window
+            .update(|_, cx| self.workspace.read(cx).app_state.clone());
+
+        app_state.update(self.window, |state, cx| {
+            let profile = dbflux_core::ConnectionProfile::new(
+                "failing",
+                dbflux_core::DbConfig::default_postgres(),
+            );
+            let profile_id = profile.id;
+            state.profiles_mut().push(profile);
+            state.connection_tree_mut().add_node(
+                dbflux_core::ConnectionTreeNode::new_connection_ref(profile_id, None, 1000),
+            );
+            state.record_connect_failure(profile_id, "connection refused");
+            cx.emit(AppStateChanged);
+        });
+        self.window.update(|window, _| window.refresh());
+        self.window.run_until_parked();
+    }
+
     fn pane_actions_menu_entries(&mut self) -> Vec<String> {
         let workspace = self.workspace.clone();
         self.window.update(|_, cx| {
@@ -171,6 +195,8 @@ fn shell_coverage() -> Coverage {
 
     Coverage::new(SHELL)
         .with_surface(SIDEBAR_HEADER)
+        .with_surface(SIDEBAR_TREE)
+        .with_surface(SIDEBAR_CONNECT_FAILURE)
         .with_surface(TASKS_PANEL)
         .with_surface(NOTIFICATIONS)
         .with_surface(TOASTS)
@@ -269,6 +295,23 @@ fn the_tab_bar_is_covered(cx: &mut TestAppContext) {
     harness.open_query_tab();
 
     harness.assert_covered(&[]);
+}
+
+#[gpui::test]
+fn the_sidebar_connect_failure_block_is_covered(cx: &mut TestAppContext) {
+    let mut harness = open_workspace(cx);
+    harness.add_profile_with_connect_failure();
+
+    let frame = harness.capture.frame(harness.window);
+    let checked = shell_coverage().assert_covered(&frame);
+
+    // This fork shows a failure inline on the profile row ("Failed" and a
+    // dot); its Retry, Edit and Dismiss buttons only replace the label while
+    // the row is hovered.
+    assert!(
+        checked.iter().any(|id| id.starts_with("connect-error-")),
+        "the failed row must draw its inline status, checked: {checked:?}"
+    );
 }
 
 #[gpui::test]

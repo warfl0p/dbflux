@@ -1206,6 +1206,7 @@ fn render_connect_failure_status(
     let retry_sidebar = params.sidebar_entity.clone();
     let label_sidebar = params.sidebar_entity.clone();
     let edit_sidebar = params.sidebar_entity.clone();
+    let dismiss_sidebar = params.sidebar_entity.clone();
 
     let action = |name: &'static str, icon: AppIcon, label: String| {
         Button::new(
@@ -1275,6 +1276,23 @@ fn render_connect_failure_status(
                                 cx.emit(SidebarEvent::RequestEditConnection { profile_id });
                             });
                         }),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(move || format!("connect-failure-dismiss-{profile_id}"))
+                            .child(
+                                action(
+                                    "dismiss",
+                                    AppIcon::X,
+                                    dbflux_i18n::t!("sidebar.failure.dismiss"),
+                                )
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    dismiss_sidebar.update(cx, |sidebar, cx| {
+                                        sidebar.dismiss_connect_failure(profile_id, cx);
+                                    });
+                                }),
+                            ),
                     ),
             )
         })
