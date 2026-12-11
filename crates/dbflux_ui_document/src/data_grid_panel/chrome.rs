@@ -257,6 +257,35 @@ impl DataGridPanel {
         self.chrome.derived_json.as_deref().unwrap_or("")
     }
 
+    /// Creates the JSON result viewer and loads the current result into it.
+    /// Runs from the render pass, because the editor needs a window to change
+    /// its text. `derived_json` is cleared whenever the result changes, so an
+    /// empty cache means the viewer holds stale text.
+    pub(super) fn sync_json_viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chrome.result_view_mode != ResultViewMode::Json {
+            return;
+        }
+
+        let stale = self.chrome.derived_json.is_none() || self.chrome.json_viewer.is_none();
+        let viewer = self
+            .chrome
+            .json_viewer
+            .get_or_insert_with(|| {
+                cx.new(|cx| {
+                    EditorState::new(window, cx)
+                        .language("json")
+                        .line_number(true)
+                        .soft_wrap(false)
+                })
+            })
+            .clone();
+
+        if stale {
+            let text = self.derived_json().to_string();
+            viewer.update(cx, |viewer, cx| viewer.set_value(text, window, cx));
+        }
+    }
+
     pub(super) fn compute_derived_text(&self) -> String {
         if let Some(body) = &self.result.text_body {
             return body.clone();

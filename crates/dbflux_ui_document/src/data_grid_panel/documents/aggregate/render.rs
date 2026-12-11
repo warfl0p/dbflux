@@ -378,7 +378,7 @@ impl DataGridPanel {
                     Editor::new(&aggregate.json_viewer)
                         .bordered(false)
                         .size_full()
-                        .disabled(true),
+                        .readonly(true),
                 )
                 .into_any_element(),
         }

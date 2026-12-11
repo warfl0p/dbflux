@@ -780,6 +780,9 @@ struct ChromeState {
     record_mode: bool,
     derived_json: Option<String>,
     derived_text: Option<String>,
+    /// Read-only editor showing `derived_json` in the JSON result view,
+    /// created on first use. It is reloaded whenever `derived_json` is cleared.
+    json_viewer: Option<Entity<EditorState>>,
 }
 
 /// Row inspector rail integration.
@@ -1534,6 +1537,7 @@ impl DataGridPanel {
                 record_mode: false,
                 derived_json: None,
                 derived_text: None,
+                json_viewer: None,
             },
             result_search: result_search::ResultSearch::default(),
             inspector: InspectorState {

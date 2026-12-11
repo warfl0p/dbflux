@@ -282,6 +282,27 @@ impl From<&Value> for CellValue {
 
 const MAX_DISPLAY_LEN: usize = 200;
 
+/// How many characters of a text or JSON value the record view draws. It
+/// gives one value a whole row, so it shows more than a grid cell.
+pub(crate) const RECORD_DISPLAY_LEN: usize = 1000;
+
+/// `text` on one line (every whitespace character a space), cut at `limit`
+/// characters with an ellipsis.
+fn single_line_display(text: &str, limit: usize) -> Arc<str> {
+    let collapsed: String = text
+        .chars()
+        .map(|c| if c.is_whitespace() { ' ' } else { c })
+        .take(limit + 1)
+        .collect();
+
+    if collapsed.chars().count() > limit {
+        let truncated: String = collapsed.chars().take(limit).collect();
+        format!("{}…", truncated.trim_end()).into()
+    } else {
+        Arc::from(collapsed.as_str())
+    }
+}
+
 /// How many characters of a foreign-key id are drawn beside its label; a
 /// longer id (a uuid) shows this many and an ellipsis instead.
 const FK_ID_DISPLAY_LEN: usize = 8;
@@ -345,18 +366,7 @@ impl CellValue {
     }
 
     pub fn text(s: &str) -> Self {
-        let collapsed: String = s
-            .chars()
-            .map(|c| if c.is_whitespace() { ' ' } else { c })
-            .take(MAX_DISPLAY_LEN + 1)
-            .collect();
-
-        let display_text = if collapsed.len() > MAX_DISPLAY_LEN || s.len() > MAX_DISPLAY_LEN {
-            let truncated: String = collapsed.chars().take(MAX_DISPLAY_LEN).collect();
-            format!("{}…", truncated.trim_end()).into()
-        } else {
-            Arc::from(collapsed.as_str())
-        };
+        let display_text = single_line_display(s, MAX_DISPLAY_LEN);
 
         Self {
             kind: CellKind::Text(s.into()),
@@ -387,18 +397,7 @@ impl CellValue {
     }
 
     pub fn json(s: &str) -> Self {
-        let collapsed: String = s
-            .chars()
-            .map(|c| if c.is_whitespace() { ' ' } else { c })
-            .take(MAX_DISPLAY_LEN + 1)
-            .collect();
-
-        let display_text = if collapsed.len() > MAX_DISPLAY_LEN || s.len() > MAX_DISPLAY_LEN {
-            let truncated: String = collapsed.chars().take(MAX_DISPLAY_LEN).collect();
-            format!("{}…", truncated.trim_end()).into()
-        } else {
-            Arc::from(collapsed.as_str())
-        };
+        let display_text = single_line_display(s, MAX_DISPLAY_LEN);
 
         Self {
             kind: CellKind::Json(s.into()),
@@ -534,6 +533,22 @@ impl CellValue {
     /// Returns the pre-computed display text. Cloning Arc<str> is cheap (reference count bump).
     pub fn display_text(&self) -> Arc<str> {
         self.display_text.clone()
+    }
+
+    /// The display text with a text or JSON value cut at `limit` characters
+    /// instead of the grid's limit. Other values, placeholders and labelled
+    /// foreign keys keep their pre-computed text.
+    pub fn display_text_up_to(&self, limit: usize) -> Arc<str> {
+        if self.placeholder || self.fk_spans.is_some() {
+            return self.display_text.clone();
+        }
+
+        match &self.kind {
+            CellKind::Text(text) | CellKind::Json(text) if text.len() > MAX_DISPLAY_LEN => {
+                single_line_display(text, limit)
+            }
+            _ => self.display_text.clone(),
+        }
     }
 
     pub fn is_null(&self) -> bool {
@@ -2615,5 +2630,6 @@ mod tests {
     }
 
     mod column_kind;
+    mod display_limit;
     mod expressions;
 }

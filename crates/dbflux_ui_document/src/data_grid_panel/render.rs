@@ -404,6 +404,7 @@ impl DataGridPanel {
         }
 
         self.flush_json_reload(window, cx);
+        self.sync_json_viewer(window, cx);
 
         dbflux_ui_base::toast::flush_pending_toast(self.pending.toast.take(), window, cx);
 
@@ -2183,8 +2184,7 @@ impl DataGridPanel {
                 container = container.child(self.render_text_view(&text, theme));
             }
             ResultViewMode::Json => {
-                let json = self.derived_json().to_string();
-                container = container.child(self.render_json_view(&json, theme));
+                container = container.child(self.render_json_view(theme, cx));
             }
             ResultViewMode::Raw => {
                 let bytes = self.result.raw_bytes.clone();
@@ -3448,12 +3448,20 @@ impl DataGridPanel {
         self.render_line_based_view("result-text-view", text, theme)
     }
 
-    fn render_json_view(
-        &self,
-        json: &str,
-        theme: &gpui_component::theme::Theme,
-    ) -> impl IntoElement {
-        self.render_line_based_view("result-json-view", json, theme)
+    fn render_json_view(&self, theme: &gpui_component::theme::Theme, cx: &App) -> impl IntoElement {
+        div()
+            .id("result-json-view")
+            .size_full()
+            .bg(theme.background)
+            .font_family(dbflux_components::fonts::editor_family(cx))
+            .when_some(self.chrome.json_viewer.as_ref(), |view, viewer| {
+                view.child(
+                    gpui_component::input::Editor::new(viewer)
+                        .bordered(false)
+                        .size_full()
+                        .readonly(true),
+                )
+            })
     }
 
     fn render_line_based_view(

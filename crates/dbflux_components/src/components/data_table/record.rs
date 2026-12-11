@@ -25,7 +25,7 @@ use crate::fonts;
 use crate::primitives::{Chamfer, ChamferRing, Text};
 use crate::tokens::{ChromeColors, FontSizes, RowColors, Spacing};
 
-use super::model::{CellValue, EditBuffer, TableModel, VisualRowSource};
+use super::model::{CellValue, EditBuffer, RECORD_DISPLAY_LEN, TableModel, VisualRowSource};
 use super::selection::CellCoord;
 use super::state::DataTableState;
 use super::theme::{CELL_PADDING_X, RECORD_NAME_WIDTH, SCROLLBAR_WIDTH};
@@ -322,7 +322,9 @@ fn render_fields(
             let value_cell = if is_editing {
                 render_editor_cell(state, theme)
             } else {
-                let display_text = display_value.display_text().to_string();
+                let display_text = display_value
+                    .display_text_up_to(RECORD_DISPLAY_LEN)
+                    .to_string();
                 div()
                     .flex()
                     .flex_1()
