@@ -35,6 +35,8 @@ servidor desde esa base de datos al arrancar. El flag `--config-dir` se acepta
 por compatibilidad de CLI, pero no reubica la base de datos unificada;
 governance y audit siempre leen desde `~/.local/share/dbflux/dbflux.db`.
 
+**Frontera de confianza.** Las aprobaciones, las políticas y los clientes de confianza se guardan en el `dbflux.db` local sin protección de integridad. Cualquier proceso que se ejecute como tu usuario con acceso a una shell o a archivos, incluido un agente que tenga una shell, puede editarlos directamente, por ejemplo aprobar su propia ejecución pendiente con `sqlite3`. Por eso la governance de MCP es una frontera solo frente a agentes restringidos a la superficie MCP; no des a un agente acceso a MCP y a la vez una shell o acceso a archivos de tu directorio de datos.
+
 ## 2. Ejecutar el servidor MCP
 
 ### Build
@@ -166,9 +168,11 @@ Las seis capas se ejecutan dentro del proceso del servidor en cada solicitud
 | Aprobación      | `wait_for_approval`       | read                                   | Espera, sin sondeo, hasta que se decide una ejecución pendiente del cliente que llama o transcurre `timeout_secs` (por defecto 60, de 1 a 120). Devuelve `approved`, `rejected` (con el motivo), `expired`, `still_pending` o `not_found`; la solicitud de otro cliente se informa como no encontrada |
 | Aprobación      | `approve_execution`       | —                                      | Siempre se deniega por MCP. Una persona aprueba en DBFlux                                                            |
 | Aprobación      | `reject_execution`        | —                                      | Siempre se deniega por MCP. Una persona rechaza en DBFlux                                                            |
-| Auditoría       | `query_audit_logs`        | read                                   | Busca y filtra el audit trail                                                                                        |
-| Auditoría       | `get_audit_entry`         | read                                   | Obtiene una entrada específica del audit log por ID                                                                  |
-| Auditoría       | `export_audit_logs`       | read                                   | Descarga entradas del audit log como CSV o JSON                                                                      |
+| Auditoría       | `query_audit_logs`        | read                                   | Busca y filtra el audit trail del propio cliente que llama (límite por defecto 100, máximo 1000)                      |
+| Auditoría       | `get_audit_entry`         | read                                   | Obtiene por ID una entrada del audit log del cliente que llama; la de otro actor se informa como no encontrada        |
+| Auditoría       | `export_audit_logs`       | read                                   | Descarga como CSV o JSON las entradas del audit log del cliente que llama (límite por defecto 100, máximo 1000)       |
+
+Las tools de auditoría solo ven los eventos del propio cliente que llama. `query_audit_logs` y `export_audit_logs` fuerzan el filtro de actor al id del cliente que llama (un argumento `actor_id` se ignora), y `get_audit_entry` informa como no encontrada una entrada registrada para otro actor. `limit` vale 100 por defecto y se limita a 1000, tanto en la consulta como en la exportación.
 
 Las secciones raíz son los tipos de objeto que declara el driver y que se muestran en la raíz de una conexión, expuestos por la misma costura que usa la barra lateral. Una conexión que no anuncia `DriverCapabilities::ROOT_SECTIONS` no declara ninguna, y ambas herramientas de listado responden con un error en lugar de una lista vacía. Los ids de sección, de acción y de elemento provienen de la declaración de la propia conexión: un par que la declaración no incluye, o un elemento que el listado de la sección nunca muestra, se rechaza como parámetro inválido antes de ejecutar cualquier acción. Probar que un elemento figura en el listado lee ese listado, así que solo ocurre antes de la decisión de política para un cliente al que ya se le permite listar los elementos de esa sección; a cualquier otro se le rechaza dentro de la llamada autorizada, donde una denegación no puede notar la diferencia. El recorrido lee como máximo 100 páginas: un elemento que encuentra queda verificado sea cual sea la longitud del listado, y solo se rechaza el que no encontró quedando otra página sin leer, con un error que dice que el elemento no se pudo verificar y que no se ejecutó ninguna acción. Ese elemento nunca se informa como inexistente. La clasificación de una acción pertenece al driver que la declara, y por eso `run_root_section_action` no tiene una clase fija: el motor de políticas, el flujo de aprobación y la fila de auditoría ven la clase que el driver declaró, y una acción por encima de `read` en un perfil de solo lectura se rechaza con `connection_read_only`. Las políticas integradas incluyen estas tres herramientas, así que un rol de solo lectura puede listar secciones y ejecutar únicamente las acciones declaradas como lectura.
 
@@ -242,6 +246,8 @@ Una aprobación ejecuta una llamada. Repetir la llamada otra vez encola una nuev
 solicitud, igual que cambiar cualquier argumento. Una llamada rechazada nunca se
 ejecuta. Una aprobación vence 24 horas después de encolarse la llamada.
 
+La cola de aprobaciones tiene un tope por actor. Solicitar una llamada idéntica (mismo actor, conexión, tool y argumentos) a una que ya está pendiente y sin vencer devuelve esa entrada pendiente en lugar de crear otra. Un actor puede tener como máximo 20 aprobaciones pendientes y sin vencer; la solicitud distinta número 21 se deniega con un error cuyo mensaje indica que se alcanzó el límite por actor de 20 aprobaciones pendientes y que hay que resolver las existentes o esperar a que venzan. En la ruta de política Ask, la denegación se audita como un evento `mcp_authorize` con outcome `failure`. Una llamada explícita a `request_execution` que alcanza el límite se audita como un evento `mcp_tool_execute_failed` con outcome `failure`. Las entradas vencidas no cuentan para el límite. El tope y la deduplicación los aplica cada runtime contra el `dbflux.db` compartido y no son atómicos entre runtimes: dos runtimes que lean la cola al mismo tiempo pueden añadir ambos una entrada, así que un actor puede superar brevemente las 20 aprobaciones pendientes o tener entradas duplicadas.
+
 `wait_for_approval` devuelve `next_action`: `repeat_identical_call` para `approved`,
 `do_not_retry` para `rejected` y `expired`, y `call_wait_for_approval_again` para
 `still_pending`. `get_pending_execution` informa del mismo estado real (`approved`,
@@ -296,6 +302,8 @@ todavía puede modificar, y no detiene las funciones con efectos externos, como 
 MCP de solo lectura, las credenciales de base de datos con privilegios mínimos
 siguen siendo el límite real.
 
+En SQL Server e InfluxDB la clase sale de una lectura léxica del texto que falla de forma cerrada. En SQL Server un lote es `read` solo si es una única sentencia `SELECT` o `WITH` sin otra palabra de sentencia, cláusula `INTO` ni función con efectos fuera de comentarios, cadenas y nombres entrecomillados, porque T-SQL no necesita `;` entre sentencias y ejecuta el resto del lote cuando falla una primera palabra desconocida: `EXPLAIN`, `DESC`, `DESCRIBE` y `SHOW` no son T-SQL y se clasifican por encima de `read`. En InfluxDB, `SELECT ... INTO`, cada sentencia de escritura o destructiva tras un `;` (las lecturas posteriores siguen siendo lecturas; decide la más peligrosa), el `to()` de Flux con cualquier grafía, un argumento `host:` y cualquier import de Flux fuera de una lista corta de paquetes puros se clasifican por encima de `read`. La comprobación no es un analizador: no ve qué hace un procedimiento al que se llama y también rechaza texto inofensivo, como una columna con nombre de palabra de sentencia. El rol de la base de datos sigue siendo el límite.
+
 El auto-refresh del editor usa la misma aplicación. En una conexión cuyo driver
 no puede aplicar solo lectura, el auto-refresh vuelve a Manual.
 
@@ -324,6 +332,33 @@ Cuando el perfil de una conexión tiene **Solo lectura** activado en el Connecti
 `execute_script` gobierna un script de lectura como `write` en un driver que no puede imponer solo lectura, como se describe arriba, así que en una conexión de solo lectura con ese driver también se deniega. `select_data`, `count_records` y las demás herramientas de lectura se siguen ejecutando.
 
 El servidor MCP lee el ajuste de `dbflux.db` en cada llamada, así que un cambio hecho en la GUI se aplica a la siguiente llamada sin reiniciar el servidor. Si el servidor no puede leer el archivo, trata la conexión como de solo lectura.
+
+### Reglas de seguridad del entorno
+
+El entorno de una conexión puede llevar una regla de seguridad, y la conexión
+puede añadir una propia más estricta (ver
+[Entornos y reglas de seguridad](ENVIRONMENTS.md)). El servidor la comprueba en
+cada llamada, justo después de la comprobación de solo lectura y antes de las
+políticas. Las llamadas de lectura y de metadatos nunca se ven afectadas. Para una
+llamada por encima de la clase `read`:
+
+| Regla | Qué recibe la llamada |
+|-------|-----------------------|
+| **Solo lectura**, o **Bloquear operaciones destructivas** en una llamada `destructive`, `admin` o `admin_destructive` | Se deniega con el código de error `environment_rule_refused`. |
+| **Exigir confirmación escrita** | Se deniega con el código de error `environment_requires_typed_confirmation`: un cliente MCP no puede escribir una confirmación. |
+| **Exigir aprobación** | Pasa a la aprobación descrita arriba aunque la política permitiera la llamada. Solo se ejecuta cuando una persona la aprueba y el agente repite la misma llamada. |
+| **Solo advertir** | Se permite. La advertencia queda registrada en el evento de auditoría. |
+
+La regla del entorno nunca relaja un rol ni una política: una llamada que las
+políticas deniegan sigue denegada. Cada denegación es un evento de auditoría
+`mcp_authorize` con resultado `failure`; una aprobación forzada y una advertencia
+registran `environment_decision` (`require_approval` o `warn`) en `details_json`
+junto con el entorno. Igual que **Solo lectura**, la regla se lee de `dbflux.db` en
+cada llamada, así que un cambio se aplica a la siguiente llamada. Una aprobación
+cubre exactamente esa llamada y sus argumentos. Las aprobaciones se guardan en
+`dbflux.db` y sobreviven a un reinicio; vencen 24 horas después de encolarse la
+llamada, y cuando `dbflux.db` no se puede abrir la cola pasa a memoria y sus
+aprobaciones se pierden al cerrar el proceso.
 
 ### Cancelar una llamada a una tool
 
@@ -585,6 +620,11 @@ Para evitar contaminar las máquinas de desarrollo durante los tests:
 
 - El perfil de la conexión tiene **Solo lectura** activado (Connection Manager → pestaña Main → Seguridad). En ella solo se ejecutan llamadas `metadata` y `read`, digan lo que digan las políticas.
 - Desactiva el ajuste para volver a permitir escrituras. La siguiente llamada ve el cambio.
+
+### Solicitud denegada por la regla del entorno
+
+- El código de error es `environment_rule_refused` o `environment_requires_typed_confirmation`. El entorno de la conexión (o la propia regla de seguridad de la conexión) es **Solo lectura**, bloquea las operaciones destructivas o exige confirmación escrita.
+- Cambia la regla en **Settings → Entornos** o en el Connection Manager. La siguiente llamada ve el cambio. Ver Reglas de seguridad del entorno, arriba.
 
 ### Policy denegada
 

@@ -1006,7 +1006,7 @@ mod tests {
 
         let mut runtime = McpRuntime::new(
             audit_service,
-            Box::new(dbflux_approval::InMemoryPendingExecutionStore::default()),
+            Arc::new(dbflux_approval::InMemoryPendingExecutionStore::default()),
         );
         for role in builtin_roles() {
             runtime.upsert_role_mut(role).expect("built-in role setup");
@@ -1071,8 +1071,10 @@ mod tests {
                 std::collections::HashMap::new(),
             )),
             detached_processes: Arc::new(crate::state::DetachedProcessRegistry::new()),
+            closing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             secret_manager: Arc::new(SecretManager::new(Box::new(NoopSecretStore))),
             mcp_enabled_by_default: true,
+            hooks_enabled: true,
             profile_store_path: None,
         }
     }

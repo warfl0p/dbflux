@@ -220,7 +220,7 @@ fn opened_up_controls_transactions(inlined: &str) -> bool {
 /// starts with a transaction keyword.
 fn starts_with_transaction_keyword(text: &str) -> bool {
     QueryLanguage::Sql
-        .statement_ranges(text, false)
+        .statement_ranges(text)
         .unwrap_or_default()
         .into_iter()
         .filter_map(|range| text.get(range))

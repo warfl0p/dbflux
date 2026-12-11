@@ -478,15 +478,33 @@ pub struct GutterStatementStyle {
 ///
 /// The ranges are byte ranges into the buffer in buffer order; the owner
 /// replaces them after every edit. Clicking a marker calls `on_run` with that
-/// statement's range.
+/// statement's full range.
 #[derive(Clone)]
 pub struct GutterStatements {
     pub ranges: Vec<Range<usize>>,
+    /// Offset of each range's first executable token, in `ranges` order. The
+    /// run marker is drawn on this offset's line, so leading comments inside a
+    /// range do not carry it. Missing or out-of-range entries fall back to the
+    /// range start.
+    pub marker_offsets: Vec<usize>,
     pub style: GutterStatementStyle,
     pub on_run: Rc<dyn Fn(Range<usize>, &mut Window, &mut App)>,
 }
 
 impl GutterStatements {
+    /// Where the run marker of the statement at `index` is drawn.
+    pub fn marker_offset(&self, index: usize) -> Option<usize> {
+        let range = self.ranges.get(index)?;
+
+        Some(
+            self.marker_offsets
+                .get(index)
+                .copied()
+                .filter(|offset| (range.start..=range.end).contains(offset))
+                .unwrap_or(range.start),
+        )
+    }
+
     /// The statement the cursor at `offset` belongs to; see
     /// [`statement_at_offset`].
     pub fn statement_at(&self, offset: usize) -> Option<Range<usize>> {

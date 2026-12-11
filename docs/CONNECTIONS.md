@@ -51,6 +51,12 @@ MCP picks up either change on its next call. The editor classifies a statement f
 function with side effects called from a `SELECT`, such as PostgreSQL `setval`,
 still runs: read-only database credentials remain the stronger boundary.
 
+The Main tab also has an **Environment** selector (Development, Staging,
+Production, **None** or a custom environment) and a **Safety rule** row that
+defaults to **Use environment rule**. The environment's rule decides what
+DBFlux does before a statement that changes data runs, and a connection rule
+only makes it stricter. See [Environments and safety rules](ENVIRONMENTS.md).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/connections/driver-picker-dark.webp">
   <img src="images/connections/driver-picker-light.webp" alt="The Connection Manager driver picker, with drivers grouped as relational, document, key-value, time series and object storage">
@@ -102,6 +108,10 @@ row keeps a red error icon. Hover the icon to read the error. Choose **Retry**
 from the row's context menu, or press `Enter` on the row, to connect again. The mark
 clears when a new attempt starts, when the connection succeeds, or when you edit
 the connection.
+
+To find out which step failed and why, run **Diagnose** from the row's context
+menu (**Diagnose…**) or from the error toast. See
+[Connection Diagnostics](CONNECTION_DIAGNOSTICS.md).
 
 ## Disconnecting while a query runs
 
@@ -207,6 +217,28 @@ Externally registered RPC auth providers can add more entries here; see
 > **read-only** — you can select them but not edit them here; edit the AWS files
 > directly.
 
+### PostgreSQL on Amazon RDS with IAM
+
+In a build with PostgreSQL and AWS support, select **AWS RDS IAM** under **Main → Authentication**. Enter the real RDS endpoint, database port, database name and IAM-enabled database username. Leave the password empty. On **Access**, select the AWS SSO or shared credentials auth profile to use for signing. With no profile selected for a direct connection, the AWS SDK uses its default credential chain.
+
+For a private endpoint, select **AWS SSM** on **Access** and set its remote port to the database port. The SSM access profile opens the tunnel. It also signs the token unless you select a separate database auth profile or set `awsProfile` in the URI. DBFlux dials the local forwarding port but signs the real RDS endpoint and verifies its TLS hostname. Select **verify-full** to expose the root CA field if you need to supply the RDS CA bundle. IAM always requires verified TLS. The SDK generates a fresh token for each new database connection. Starting an SSM tunnel still uses the existing Session Manager plugin and AWS CLI.
+
+The URI form also accepts the following. Omit `awsProfile` when selecting a DBFlux auth profile. The optional `awsRegion` identifies the region containing the database. Without it, DBFlux uses the region in a standard RDS hostname, then the region configured in the selected auth profile, then the AWS SDK region chain.
+
+```text
+postgresql://reader@instance.example.us-east-1.rds.amazonaws.com:5432/app?dbfluxAuth=rds-iam&awsRegion=us-east-1&sslrootcert=/path/to/rds-ca-bundle.pem
+```
+
+### MongoDB Atlas with AWS IAM
+
+In a build with MongoDB and AWS support, choose **Connection URI** and **Direct** access. Select an AWS SSO or shared credentials profile on **Access**, or leave it empty to use the AWS SDK default credential chain. Leave the username and password empty. The driver obtains current credentials for each authentication handshake.
+
+```text
+mongodb+srv://cluster.example.com/app?authMechanism=MONGODB-AWS&authSource=%24external&readPreference=secondaryPreferred
+```
+
+SRV connections use verified TLS by default. For a `mongodb://` seed list, include `tls=true`. Keep the connection in URI mode to preserve the authentication mechanism and any read preference. SSH, proxy and SSM access are unsupported for MongoDB IAM.
+
 ### Creating an AWS SSO profile
 
 The form is provider-driven. For AWS SSO you fill:
@@ -242,7 +274,7 @@ opens a login modal:
 
 ### Selecting an Auth Profile per connection
 
-- **Direct mode** — the Auth Profile is *optional*. Use it only to resolve
+- **Direct mode** — the Auth Profile is *optional*. Use it to authenticate to MongoDB Atlas, sign RDS IAM tokens or resolve
   Secret/Parameter/Auth value sources (next section).
 - **SSM mode** — the Auth Profile is **required**.
 - If any field uses a Secret/Parameter value source whose provider is an auth
@@ -432,6 +464,31 @@ variables in paths, so enter the expanded absolute path.
 
 ---
 
+## Importing a connection bundle
+
+**Import connections** in the Connection Manager reads a connection bundle
+file. A bundle can carry hooks and value references, and both act on your
+machine when you connect, so the import preview lists them before anything is
+saved:
+
+- **Hooks** are listed per connection with their phase and the command and
+  arguments they run (or the script or Lua source). For a hook whose script or
+  Lua code lives in a file, the preview shows the file's path, not its
+  contents: open that file and read it before you enable the hook. A hook from a
+  bundle is always imported **disabled**, whatever the bundle says. Nothing runs
+  until you read it and enable it in the connection's Hooks tab.
+- **Value references** are listed per connection with the field they fill, their
+  source (`env`, `file`, `dotenv`, `secret`, `parameter`, `auth` or `literal`)
+  and what they read: the variable, the file path, the dotenv key, or the
+  provider and locator. When you connect, each one is read on this machine, and
+  the reference that fills the password is sent to the host the connection uses,
+  which the preview shows when the bundle fixes it.
+
+Import only bundles from people you trust, and read the preview before you
+continue.
+
+---
+
 ## Form mode vs. direct URI
 
 Most relational drivers let you supply connection details either as individual
@@ -445,9 +502,7 @@ switches between them.
   fields are ignored; with it **off**, the fields are used.
 - A password embedded in a URI is extracted and stored separately (in the
   keyring when you save it), not kept in the URI text.
-- When you connect through an SSH/proxy/SSM tunnel, DBFlux always uses the
-  field-based config (rewritten to `127.0.0.1:<local port>`), even if you typed a
-  URI.
+- SSH, proxy and SSM tunnels normally rewrite the field-based config to the local forwarding address. With RDS IAM over SSM, DBFlux retains the endpoint from the fields or URI for signing and TLS verification and uses the local port only for the socket.
 
 ---
 
@@ -474,5 +529,7 @@ switches between them.
 
 - [Getting Started](GETTING_STARTED.md) — the basic connect/query/results flow.
 - [Settings & Hooks](SETTINGS.md) — managing SSH/proxy/auth profiles and hooks.
+- [Environments and safety rules](ENVIRONMENTS.md) — environments, tags and the rules that gate changes.
 - [Data & Privacy](../PRIVACY.md#your-data-on-this-machine) — where credentials and data are stored.
+- [Connection Diagnostics](CONNECTION_DIAGNOSTICS.md) — a step-by-step report of why a connection fails.
 - [RPC Services](RPC_SERVICES_CONFIG.md) — external drivers and auth providers.

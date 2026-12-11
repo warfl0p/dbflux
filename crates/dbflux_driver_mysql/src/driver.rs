@@ -7,6 +7,10 @@ use std::time::Instant;
 
 use dbflux_core::secrecy::{ExposeSecret, SecretString};
 use dbflux_core::{
+    AddCheckRequest, AddPrimaryKeyRequest, AddUniqueRequest, DropNamedConstraintRequest,
+    DropPrimaryKeyRequest, validate_check_condition, validate_constraint_columns,
+};
+use dbflux_core::{
     AddColumnRequest, AddForeignKeyRequest, AlterColumnRequest, CodeGenCapabilities, CodeGenScope,
     CodeGenerator, CodeGeneratorInfo, ColumnInfo, ColumnKind, ColumnMeta, Connection,
     ConnectionErrorFormatter, ConnectionExt, ConnectionProfile, ConstraintInfo, ConstraintKind,
@@ -19,15 +23,16 @@ use dbflux_core::{
     IndexData, IndexInfo, InstanceCatalog, IsolationLevel, KeyValueConnection,
     MutationCapabilities, PaginationStyle, PlaceholderStyle, QueryCancelHandle, QueryCapabilities,
     QueryErrorFormatter, QueryGenerator, QueryHandle, QueryLanguage, QueryRequest, QueryResult,
-    RecordIdentity, RelationalConnection, RelationalSchema, RoutineInfo, RoutineKind, Row,
-    RowDelete, RowInsert, RowPatch, SchemaFeatures, SchemaForeignKeyBuilder, SchemaForeignKeyInfo,
-    SchemaIndexInfo, SchemaLoadingStrategy, SchemaSnapshot, SemanticPlan, SemanticPlanKind,
-    SemanticRequest, SortDirection, SqlDialect, SqlMutationGenerator, SqlQueryBuilder,
-    SshTunnelConfig, SyntaxInfo, TableInfo, TransactionCapabilities, TransactionStateNote,
-    TransferFamily, Value, ViewInfo, WhereOperator, field, field_password, field_required,
-    field_use_uri, generate_delete_template, generate_drop_table, generate_insert_template,
-    generate_select_star, generate_truncate, generate_update_template, render_semantic_filter_sql,
-    sanitize_uri, ssh_tab, validate_ddl_fragment, when_checked, when_unchecked, with_default,
+    RecordIdentity, RelationalConnection, RelationalSchema, RenameColumnRequest, RoutineInfo,
+    RoutineKind, Row, RowDelete, RowInsert, RowPatch, SchemaFeatures, SchemaForeignKeyBuilder,
+    SchemaForeignKeyInfo, SchemaIndexInfo, SchemaLoadingStrategy, SchemaSnapshot, SemanticPlan,
+    SemanticPlanKind, SemanticRequest, SortDirection, SqlDialect, SqlMutationGenerator,
+    SqlQueryBuilder, SshTunnelConfig, SyntaxInfo, TableInfo, TransactionCapabilities,
+    TransactionStateNote, TransferFamily, Value, ViewInfo, WhereOperator, field, field_password,
+    field_required, field_use_uri, generate_delete_template, generate_drop_table,
+    generate_insert_template, generate_select_star, generate_truncate, generate_update_template,
+    render_semantic_filter_sql, sanitize_uri, ssh_tab, validate_column_type, validate_ddl_fragment,
+    when_checked, when_unchecked, with_default,
 };
 use dbflux_core::{decode_uri_component, split_uri_host_port, uri_host};
 use dbflux_ssh::{OpenedSshTunnel, SshTunnel};
@@ -373,6 +378,10 @@ pub static MARIADB_METADATA: LazyLock<DriverMetadata> = LazyLock::new(|| DriverM
 pub struct MysqlDialect;
 
 impl SqlDialect for MysqlDialect {
+    fn string_backslash_escapes(&self) -> bool {
+        true
+    }
+
     fn type_value_expressions(&self, type_name: &str) -> Vec<&'static str> {
         use dbflux_core::TypeFamily;
 
@@ -490,6 +499,14 @@ impl MysqlCodeGenerator {
     fn qualified(&self, schema: Option<&str>, name: &str) -> String {
         MYSQL_DIALECT.qualified_table(schema, name)
     }
+
+    fn quote_list(&self, columns: &[String]) -> String {
+        columns
+            .iter()
+            .map(|column| self.quote(column))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 }
 
 impl CodeGenerator for MysqlCodeGenerator {
@@ -503,6 +520,8 @@ impl CodeGenerator for MysqlCodeGenerator {
             | CodeGenCapabilities::ADD_COLUMN
             | CodeGenCapabilities::DROP_COLUMN
             | CodeGenCapabilities::ALTER_COLUMN
+            | CodeGenCapabilities::RENAME_COLUMN
+            | CodeGenCapabilities::CONSTRAINTS
     }
 
     fn generate_create_index(&self, req: &CreateIndexRequest) -> Option<String> {
@@ -583,7 +602,7 @@ impl CodeGenerator for MysqlCodeGenerator {
     }
 
     fn generate_add_column(&self, req: &AddColumnRequest) -> Result<Vec<String>, DdlRejection> {
-        validate_ddl_fragment(req.type_name, "column type")?;
+        validate_column_type(req.type_name, "column type")?;
         if let Some(default) = req.default {
             validate_ddl_fragment(default, "column default")?;
         }
@@ -616,6 +635,91 @@ impl CodeGenerator for MysqlCodeGenerator {
         )])
     }
 
+    fn generate_rename_column(
+        &self,
+        req: &RenameColumnRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} RENAME COLUMN {} TO {};",
+            table,
+            self.quote(req.from_column),
+            self.quote(req.to_column)
+        )])
+    }
+
+    fn generate_add_primary_key(
+        &self,
+        req: &AddPrimaryKeyRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        validate_constraint_columns(req.columns, "primary key")?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD PRIMARY KEY ({});",
+            table,
+            self.quote_list(req.columns)
+        )])
+    }
+
+    /// MySQL has one primary key per table and drops it without a name, so the
+    /// introspected name (`PRIMARY`) is not needed.
+    fn generate_drop_primary_key(
+        &self,
+        req: &DropPrimaryKeyRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!("ALTER TABLE {} DROP PRIMARY KEY;", table)])
+    }
+
+    fn generate_add_unique(&self, req: &AddUniqueRequest) -> Result<Vec<String>, DdlRejection> {
+        validate_constraint_columns(req.columns, "unique constraint")?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD CONSTRAINT {} UNIQUE ({});",
+            table,
+            self.quote(req.constraint_name),
+            self.quote_list(req.columns)
+        )])
+    }
+
+    fn generate_drop_unique(
+        &self,
+        req: &DropNamedConstraintRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} DROP INDEX {};",
+            table,
+            self.quote(req.constraint_name)
+        )])
+    }
+
+    /// Needs MySQL 8.0.16+ or MariaDB 10.2.1+; older servers parse and ignore
+    /// the clause or fail, and the apply surfaces the server's own error.
+    fn generate_add_check(&self, req: &AddCheckRequest) -> Result<Vec<String>, DdlRejection> {
+        validate_check_condition(req.expression, "check condition", false)?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD CONSTRAINT {} CHECK ({});",
+            table,
+            self.quote(req.constraint_name),
+            req.expression
+        )])
+    }
+
+    /// `DROP CONSTRAINT` needs MySQL 8.0.19+ or MariaDB 10.2.1+.
+    fn generate_drop_check(
+        &self,
+        req: &DropNamedConstraintRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} DROP CONSTRAINT {};",
+            table,
+            self.quote(req.constraint_name)
+        )])
+    }
+
     /// MySQL's `MODIFY COLUMN` redefines the entire column: nullability and
     /// default are reset to MySQL's own defaults (nullable, no default)
     /// whenever they aren't explicitly re-specified alongside a type change.
@@ -625,7 +729,7 @@ impl CodeGenerator for MysqlCodeGenerator {
     /// form is used instead, which does not touch type or nullability.
     fn generate_alter_column(&self, req: &AlterColumnRequest) -> Result<Vec<String>, DdlRejection> {
         if let Some(new_type) = req.new_type {
-            validate_ddl_fragment(new_type, "column type")?;
+            validate_column_type(new_type, "column type")?;
         }
         if let Some(DefaultSpec::Set(value)) = req.default {
             validate_ddl_fragment(value, "column default")?;
@@ -1688,7 +1792,7 @@ fn format_mysql_error(e: &mysql::Error, host: &str, port: u16) -> DbError {
     formatted.into_connection_error()
 }
 
-fn format_mysql_query_error(e: &mysql::Error) -> DbError {
+pub(crate) fn format_mysql_query_error(e: &mysql::Error) -> DbError {
     let formatted = MysqlErrorFormatter::format_mysql_error(e);
     let message = formatted.to_display_string();
     log::error!("MySQL query failed: {}", message);
@@ -2114,6 +2218,43 @@ impl Connection for MysqlConnection {
         resolve_write_privilege(read_only, super_read_only, &grants)
     }
 
+    fn diagnose_tls(
+        &self,
+    ) -> Result<dbflux_core::DiagnosticProbe<dbflux_core::TlsObservation>, DbError> {
+        let mut conn = self
+            .catalog_conn
+            .lock()
+            .map_err(|e| DbError::query_failed(format!("Lock error: {}", e)))?;
+
+        crate::diagnostics::diagnose_tls(&mut conn)
+    }
+
+    fn diagnose_privileges(
+        &self,
+    ) -> Result<dbflux_core::DiagnosticProbe<dbflux_core::PrivilegeObservation>, DbError> {
+        let user = {
+            let mut conn = self
+                .catalog_conn
+                .lock()
+                .map_err(|e| DbError::query_failed(format!("Lock error: {}", e)))?;
+
+            crate::diagnostics::current_user(&mut conn)?
+        };
+
+        // `SHOW GRANTS` is only used for the write answer; reading limitations
+        // out of grant text is not reliable across MySQL and MariaDB, so the
+        // limitations stay empty rather than guessed.
+        let write = self.probe_write_privilege();
+
+        Ok(dbflux_core::DiagnosticProbe::Supported(
+            dbflux_core::PrivilegeObservation {
+                user,
+                write,
+                limitations: Vec::new(),
+            },
+        ))
+    }
+
     fn close(&mut self) -> Result<(), DbError> {
         Ok(())
     }
@@ -2240,9 +2381,10 @@ impl Connection for MysqlConnection {
             && state.current_database.as_ref() != Some(db)
         {
             log::debug!("[USE] Switching to database: {}", db);
+            let use_statement = use_database_statement(db)?;
             state
                 .conn
-                .query_drop(format!("USE `{}`", db))
+                .query_drop(use_statement)
                 .map_err(|e| DbError::query_failed(format!("USE database failed: {}", e)))?;
             state.current_database = Some(db.clone());
         }
@@ -2583,6 +2725,23 @@ impl Connection for MysqlConnection {
         }
     }
 
+    fn generate_code_with_creation_metadata(
+        &self,
+        generator_id: &str,
+        table: &TableInfo,
+        creation_metadata: Option<&dbflux_core::TableCreationMetadata>,
+    ) -> Result<String, DbError> {
+        match (
+            generator_id,
+            declared_table::CreateTableSource::from_metadata(creation_metadata),
+        ) {
+            ("create_table", declared_table::CreateTableSource::Declared(metadata)) => {
+                declared_table::declared_create_table_ddl(table, metadata)
+            }
+            _ => self.generate_code(generator_id, table),
+        }
+    }
+
     fn set_active_database(&self, database: Option<&str>) -> Result<(), DbError> {
         let mut state = self
             .query_conn
@@ -2596,9 +2755,10 @@ impl Connection for MysqlConnection {
 
         if let Some(db) = database {
             log::info!("[USE] Switching to database: {}", db);
+            let use_statement = use_database_statement(db)?;
             state
                 .conn
-                .query_drop(format!("USE `{}`", db))
+                .query_drop(use_statement)
                 .map_err(|e| DbError::query_failed(format!("USE database failed: {}", e)))?;
         }
 
@@ -2724,29 +2884,10 @@ impl Connection for MysqlConnection {
             type_rows.first().and_then(|row| row.get("ROUTINE_TYPE"));
 
         let Some(routine_type) = routine_type else {
-            return Ok(format!(
-                "-- Routine `{}` not found in schema `{}`.\n",
-                specific_name, schema
-            ));
+            return Ok(routine_not_found_note(schema, specific_name));
         };
 
-        // Build `SHOW CREATE FUNCTION \`schema\`.\`name\`` or `SHOW CREATE PROCEDURE ...`.
-        // We use a format string here because SHOW CREATE does not support ? placeholders for
-        // identifiers; backtick-escaping prevents SQL injection via identifier names.
-        let escaped_schema = schema.replace('`', "``");
-        let escaped_name = specific_name.replace('`', "``");
-
-        let show_sql = if routine_type == "FUNCTION" {
-            format!(
-                "SHOW CREATE FUNCTION `{}`.`{}`",
-                escaped_schema, escaped_name
-            )
-        } else {
-            format!(
-                "SHOW CREATE PROCEDURE `{}`.`{}`",
-                escaped_schema, escaped_name
-            )
-        };
+        let show_sql = show_create_routine_statement(&routine_type, schema, specific_name);
 
         let def_rows: Vec<mysql::Row> = conn
             .query(&show_sql)
@@ -2766,15 +2907,12 @@ impl Connection for MysqlConnection {
             match definition {
                 Some(def) => Ok(def),
                 None => Ok(format!(
-                    "-- Definition for `{}` could not be retrieved (insufficient privileges?).\n",
-                    specific_name
+                    "-- Definition for {} could not be retrieved (insufficient privileges?).\n",
+                    comment_identifier(specific_name)
                 )),
             }
         } else {
-            Ok(format!(
-                "-- Routine `{}` not found in schema `{}`.\n",
-                specific_name, schema
-            ))
+            Ok(routine_not_found_note(schema, specific_name))
         }
     }
 
@@ -2807,9 +2945,10 @@ impl Connection for MysqlConnection {
             && state.current_database.as_ref() != Some(db)
         {
             log::debug!("[USE] Switching to database: {}", db);
+            let use_statement = use_database_statement(db)?;
             state
                 .conn
-                .query_drop(format!("USE `{}`", db))
+                .query_drop(use_statement)
                 .map_err(|e| DbError::query_failed(format!("USE database failed: {}", e)))?;
             state.current_database = Some(db.clone());
         }
@@ -2873,9 +3012,10 @@ impl Connection for MysqlConnection {
             && state.current_database.as_ref() != Some(db)
         {
             log::debug!("[USE] Switching to database: {}", db);
+            let use_statement = use_database_statement(db)?;
             state
                 .conn
-                .query_drop(format!("USE `{}`", db))
+                .query_drop(use_statement)
                 .map_err(|e| DbError::query_failed(format!("USE database failed: {}", e)))?;
             state.current_database = Some(db.clone());
         }
@@ -2937,9 +3077,10 @@ impl Connection for MysqlConnection {
             && state.current_database.as_ref() != Some(db)
         {
             log::debug!("[USE] Switching to database: {}", db);
+            let use_statement = use_database_statement(db)?;
             state
                 .conn
-                .query_drop(format!("USE `{}`", db))
+                .query_drop(use_statement)
                 .map_err(|e| DbError::query_failed(format!("USE database failed: {}", e)))?;
             state.current_database = Some(db.clone());
         }
@@ -4227,6 +4368,50 @@ fn mysql_quote_ident(ident: &str) -> String {
     format!("`{}`", ident.replace('`', "``"))
 }
 
+fn use_database_statement(database: &str) -> Result<String, DbError> {
+    if database.is_empty() {
+        return Err(DbError::query_failed("database name cannot be empty"));
+    }
+
+    Ok(format!("USE {}", mysql_quote_ident(database)))
+}
+
+fn show_index_statement(database: &str, table: &str) -> String {
+    format!(
+        "SHOW INDEX FROM {}",
+        mysql_qualified_name(Some(database), table)
+    )
+}
+
+/// `SHOW CREATE FUNCTION` or `SHOW CREATE PROCEDURE` for a routine, which takes no
+/// `?` placeholders, so both names are quoted as identifiers.
+fn show_create_routine_statement(routine_type: &str, schema: &str, name: &str) -> String {
+    let kind = if routine_type == "FUNCTION" {
+        "FUNCTION"
+    } else {
+        "PROCEDURE"
+    };
+
+    format!(
+        "SHOW CREATE {kind} {}",
+        mysql_qualified_name(Some(schema), name)
+    )
+}
+
+/// A quoted name for a `--` comment line: a line break would end the comment
+/// and start a statement when the text is later run.
+fn comment_identifier(name: &str) -> String {
+    mysql_quote_ident(&name.replace(['\n', '\r'], " "))
+}
+
+fn routine_not_found_note(schema: &str, name: &str) -> String {
+    format!(
+        "-- Routine {} not found in schema {}.\n",
+        comment_identifier(name),
+        comment_identifier(schema)
+    )
+}
+
 /// Build a qualified table name for MySQL.
 fn mysql_qualified_name(schema: Option<&str>, name: &str) -> String {
     match schema {
@@ -4239,7 +4424,7 @@ fn mysql_qualified_name(schema: Option<&str>, name: &str) -> String {
 /// including `NO_BACKSLASH_ESCAPES`.
 ///
 /// If the value contains a single quote, a backslash, or any control character
-/// (which includes NUL), it is emitted as a hex string literal `X'<hex>'` — a form
+/// (which includes NUL), it is emitted as a hex string literal `_utf8mb4 X'<hex>'` — a form
 /// MySQL interprets identically regardless of `sql_mode`. Otherwise the value has no
 /// characters needing escaping and is emitted verbatim inside single quotes, keeping
 /// the common case human-readable.
@@ -4249,9 +4434,14 @@ fn mysql_qualified_name(schema: Option<&str>, name: &str) -> String {
 /// reopening injection. Quote-doubling-without-backslash is also rejected: under the
 /// DEFAULT mode a trailing backslash would escape the doubled closing quote. Conditional
 /// hex is the only form correct under BOTH modes.
+///
+/// A bare `X'..'` is a binary string, which MySQL stores byte-for-byte: a UTF-8
+/// default in a latin1 column would be stored mis-encoded. The `_utf8mb4`
+/// introducer types the bytes as UTF-8 text, so the server transcodes them to
+/// the target column's character set.
 fn mysql_text_literal(s: &str) -> String {
     if s.chars().any(|c| c == '\'' || c == '\\' || c.is_control()) {
-        format!("X'{}'", hex::encode(s.as_bytes()))
+        format!("_utf8mb4 X'{}'", hex::encode(s.as_bytes()))
     } else {
         format!("'{}'", s)
     }
@@ -4462,7 +4652,7 @@ fn column_default_as_sql_for_type(
 }
 
 fn fetch_indexes(conn: &mut Conn, database: &str, table: &str) -> Result<Vec<IndexInfo>, DbError> {
-    let query = format!("SHOW INDEX FROM `{}`.`{}`", database, table);
+    let query = show_index_statement(database, table);
 
     let rows: Vec<mysql::Row> = conn
         .query(&query)
@@ -4709,8 +4899,10 @@ fn fetch_foreign_keys(
             row.get_opt("REFERENCED_TABLE_SCHEMA").and_then(|r| r.ok());
         let ref_table: String = row.get("REFERENCED_TABLE_NAME").unwrap_or_default();
         let ref_column: String = row.get("REFERENCED_COLUMN_NAME").unwrap_or_default();
-        let on_delete: Option<String> = row.get_opt("DELETE_RULE").and_then(|r| r.ok());
-        let on_update: Option<String> = row.get_opt("UPDATE_RULE").and_then(|r| r.ok());
+        let on_delete: Option<String> =
+            default_referential_action_as_none(row.get_opt("DELETE_RULE").and_then(|r| r.ok()));
+        let on_update: Option<String> =
+            default_referential_action_as_none(row.get_opt("UPDATE_RULE").and_then(|r| r.ok()));
 
         builder.add_column(
             constraint_name,
@@ -4768,6 +4960,16 @@ const CONSTRAINTS_WITHOUT_CHECK_CLAUSE_QUERY: &str = r"
     GROUP BY tc.CONSTRAINT_NAME, tc.CONSTRAINT_TYPE
     ORDER BY tc.CONSTRAINT_NAME
 ";
+
+/// InnoDB treats `RESTRICT` and `NO ACTION` identically, but MySQL 8 reports
+/// `NO ACTION` while MariaDB and 5.7 report `RESTRICT`; both become `None`, the
+/// default other drivers report, so a diff across servers sees no change.
+fn default_referential_action_as_none(action: Option<String>) -> Option<String> {
+    action.filter(|value| {
+        let value = value.trim();
+        !value.eq_ignore_ascii_case("RESTRICT") && !value.eq_ignore_ascii_case("NO ACTION")
+    })
+}
 
 fn fetch_constraints(
     conn: &mut Conn,
@@ -4893,8 +5095,10 @@ fn fetch_schema_foreign_keys(
             row.get_opt("REFERENCED_TABLE_SCHEMA").and_then(|r| r.ok());
         let ref_table: String = row.get("REFERENCED_TABLE_NAME").unwrap_or_default();
         let ref_column: String = row.get("REFERENCED_COLUMN_NAME").unwrap_or_default();
-        let on_delete: Option<String> = row.get_opt("DELETE_RULE").and_then(|r| r.ok());
-        let on_update: Option<String> = row.get_opt("UPDATE_RULE").and_then(|r| r.ok());
+        let on_delete: Option<String> =
+            default_referential_action_as_none(row.get_opt("DELETE_RULE").and_then(|r| r.ok()));
+        let on_update: Option<String> =
+            default_referential_action_as_none(row.get_opt("UPDATE_RULE").and_then(|r| r.ok()));
 
         builder.add_column(
             table_name,
@@ -5253,6 +5457,43 @@ fn resolve_write_privilege(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn use_database_statement_escapes_backticks() {
+        assert_eq!(
+            super::use_database_statement("shop").expect("valid name"),
+            "USE `shop`"
+        );
+        assert_eq!(
+            super::use_database_statement("x`; DROP DATABASE prod; -- ").expect("valid name"),
+            "USE `x``; DROP DATABASE prod; -- `"
+        );
+    }
+
+    #[test]
+    fn use_database_statement_rejects_an_empty_name() {
+        let error = super::use_database_statement("").expect_err("empty name");
+        assert!(error.to_string().contains("database name cannot be empty"));
+    }
+
+    #[test]
+    fn mysql_dialect_declares_backslash_string_escapes() {
+        use dbflux_core::SqlDialect;
+
+        assert!(super::MysqlDialect.string_backslash_escapes());
+    }
+
+    #[test]
+    fn show_index_statement_escapes_backticks() {
+        assert_eq!(
+            super::show_index_statement("shop", "orders"),
+            "SHOW INDEX FROM `shop`.`orders`"
+        );
+        assert_eq!(
+            super::show_index_statement("s`b", "t`; DROP TABLE users; -- "),
+            "SHOW INDEX FROM `s``b`.`t``; DROP TABLE users; -- `"
+        );
+    }
+
     #[test]
     fn column_defaults_are_returned_as_sql_text() {
         use super::column_default_as_sql_for_type;
@@ -6121,7 +6362,7 @@ mod tests {
             "literal must not contain backslash-quote (unsafe under NO_BACKSLASH_ESCAPES): {lit}"
         );
         assert!(
-            lit.starts_with("X'"),
+            lit.starts_with("_utf8mb4 X'"),
             "literal containing a single quote must be hex-encoded: {lit}"
         );
     }
@@ -6132,7 +6373,7 @@ mod tests {
         let lit = mysql_text_literal(input);
         assert_eq!(
             lit,
-            format!("X'{}'", hex::encode(input.as_bytes())),
+            format!("_utf8mb4 X'{}'", hex::encode(input.as_bytes())),
             "trailing backslash must be hex-encoded, not quote-escaped"
         );
         assert!(
@@ -6169,6 +6410,209 @@ mod tests {
             statements,
             vec!["ALTER TABLE `users` ADD COLUMN `age` INT NOT NULL DEFAULT 0;"]
         );
+    }
+
+    #[test]
+    fn mysql_codegen_generates_rename_column() {
+        use dbflux_core::{CodeGenerator as _, RenameColumnRequest};
+
+        let generator = MysqlCodeGenerator;
+        let request = RenameColumnRequest {
+            table_name: "users",
+            schema_name: None,
+            from_column: "name",
+            to_column: "full_name",
+        };
+
+        let statements = generator
+            .generate_rename_column(&request)
+            .expect("mysql should generate rename column sql");
+
+        assert_eq!(
+            statements,
+            vec!["ALTER TABLE `users` RENAME COLUMN `name` TO `full_name`;"]
+        );
+        assert!(
+            generator
+                .capabilities()
+                .contains(dbflux_core::CodeGenCapabilities::RENAME_COLUMN)
+        );
+    }
+
+    #[test]
+    fn mysql_codegen_rename_column_quotes_hostile_identifiers() {
+        use dbflux_core::{CodeGenerator as _, RenameColumnRequest};
+
+        let generator = MysqlCodeGenerator;
+        let request = RenameColumnRequest {
+            table_name: "us`ers",
+            schema_name: None,
+            from_column: "a`b",
+            to_column: "c d",
+        };
+
+        let statements = generator
+            .generate_rename_column(&request)
+            .expect("mysql should quote identifiers");
+
+        assert_eq!(
+            statements,
+            vec!["ALTER TABLE `us``ers` RENAME COLUMN `a``b` TO `c d`;"]
+        );
+    }
+
+    #[test]
+    fn mysql_codegen_rejects_clause_smuggling_column_types() {
+        let generator = MysqlCodeGenerator;
+
+        let smuggled_add = AddColumnRequest {
+            table_name: "users",
+            schema_name: None,
+            column_name: "age",
+            type_name: "int, DROP COLUMN x",
+            nullable: true,
+            default: None,
+        };
+        assert!(generator.generate_add_column(&smuggled_add).is_err());
+
+        let smuggled_alter = AlterColumnRequest {
+            table_name: "users",
+            schema_name: None,
+            column_name: "age",
+            new_type: Some("int, DROP COLUMN x"),
+            nullable: None,
+            default: None,
+        };
+        assert!(generator.generate_alter_column(&smuggled_alter).is_err());
+    }
+
+    #[test]
+    fn mysql_codegen_accepts_set_columns_but_not_set_clauses() {
+        let generator = MysqlCodeGenerator;
+
+        let add_set = AddColumnRequest {
+            table_name: "t",
+            schema_name: None,
+            column_name: "c",
+            type_name: "SET('a','b')",
+            nullable: true,
+            default: None,
+        };
+        assert_eq!(
+            generator
+                .generate_add_column(&add_set)
+                .expect("SET type must be accepted on ADD"),
+            vec!["ALTER TABLE `t` ADD COLUMN `c` SET('a','b');"]
+        );
+
+        let alter_set = AlterColumnRequest {
+            table_name: "t",
+            schema_name: None,
+            column_name: "c",
+            new_type: Some("SET('a','b')"),
+            nullable: None,
+            default: None,
+        };
+        let statements = generator
+            .generate_alter_column(&alter_set)
+            .expect("SET type must be accepted on ALTER");
+        assert!(
+            statements
+                .iter()
+                .any(|statement| statement.contains("SET('a','b')")),
+            "{statements:?}"
+        );
+
+        let add_clause = AddColumnRequest {
+            type_name: "int SET DEFAULT 1",
+            ..add_set
+        };
+        assert!(generator.generate_add_column(&add_clause).is_err());
+    }
+
+    #[test]
+    fn mysql_codegen_accepts_enum_values_with_commas() {
+        let generator = MysqlCodeGenerator;
+        let request = AddColumnRequest {
+            table_name: "t",
+            schema_name: None,
+            column_name: "c",
+            type_name: "enum('a,b','c')",
+            nullable: true,
+            default: None,
+        };
+        assert_eq!(
+            generator
+                .generate_add_column(&request)
+                .expect("enum with a comma inside a literal"),
+            vec!["ALTER TABLE `t` ADD COLUMN `c` enum('a,b','c');"]
+        );
+    }
+
+    #[test]
+    fn mysql_hex_string_literals_carry_a_charset_introducer() {
+        let dialect = MysqlDialect;
+
+        let non_ascii = "é'";
+        assert_eq!(
+            dialect.value_to_literal(&Value::Text(non_ascii.to_string())),
+            format!("_utf8mb4 X'{}'", hex::encode(non_ascii.as_bytes()))
+        );
+
+        let ascii = "it's";
+        assert_eq!(
+            dialect.value_to_literal(&Value::Text(ascii.to_string())),
+            format!("_utf8mb4 X'{}'", hex::encode(ascii.as_bytes()))
+        );
+
+        assert_eq!(
+            dialect.value_to_literal(&Value::Bytes(vec![0xC3, 0xA9])),
+            "X'c3a9'",
+            "binary values stay binary"
+        );
+        assert_eq!(
+            dialect.value_to_literal(&Value::Text("plain".to_string())),
+            "'plain'"
+        );
+    }
+
+    #[test]
+    fn mysql_codegen_accepts_legitimate_column_types() {
+        let generator = MysqlCodeGenerator;
+
+        for type_name in [
+            "decimal(10,2)",
+            "varchar(255)",
+            "int unsigned",
+            "enum('a','b')",
+            "datetime(3)",
+        ] {
+            let add = AddColumnRequest {
+                table_name: "t",
+                schema_name: None,
+                column_name: "c",
+                type_name,
+                nullable: true,
+                default: None,
+            };
+            assert!(
+                generator.generate_add_column(&add).is_ok(),
+                "{type_name} must be accepted"
+            );
+
+            let alter = AlterColumnRequest {
+                table_name: "t",
+                schema_name: None,
+                column_name: "c",
+                new_type: Some(type_name),
+                nullable: None,
+                default: None,
+            };
+            assert!(
+                generator.generate_alter_column(&alter).is_ok(),
+                "{type_name} must be accepted"
+            );
+        }
     }
 
     #[test]
@@ -6703,3 +7147,13 @@ fn is_tls_negotiation_failure(error: &mysql::Error) -> bool {
 
 #[cfg(test)]
 mod preferred_fallback_tests;
+
+#[cfg(test)]
+mod identifier_quoting_tests;
+
+#[cfg(test)]
+mod constraint_codegen_tests;
+
+mod declared_table;
+#[cfg(test)]
+mod declared_table_tests;

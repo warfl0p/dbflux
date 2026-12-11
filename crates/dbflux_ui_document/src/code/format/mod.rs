@@ -9,10 +9,10 @@ use std::ops::Range;
 /// buffer (a single statement, or a language without a statement splitter).
 pub(super) fn format_target(
     language: &QueryLanguage,
+    options: SqlSplitOptions,
     buffer: &str,
     selection: Range<usize>,
     cursor: usize,
-    blank_line_delimits: bool,
 ) -> Range<usize> {
     let start = selection.start.min(selection.end).min(buffer.len());
     let end = selection.start.max(selection.end).min(buffer.len());
@@ -21,8 +21,7 @@ pub(super) fn format_target(
         return start..end;
     }
 
-    statements::cursor_statement(language, buffer, cursor, blank_line_delimits)
-        .unwrap_or(0..buffer.len())
+    statements::cursor_statement(language, options, buffer, cursor).unwrap_or(0..buffer.len())
 }
 
 /// The formatted text for `buffer[range]`, keeping the whitespace around it
@@ -85,13 +84,12 @@ impl CodeDocument {
             )
         };
         let had_selection = selection.start != selection.end;
-        let blank_line_delimits = self.blank_line_delimits(cx);
         let range = format_target(
             self.effective_language(),
+            self.split_options(cx),
             &buffer,
             selection,
             cursor,
-            blank_line_delimits,
         );
 
         let replacement = {

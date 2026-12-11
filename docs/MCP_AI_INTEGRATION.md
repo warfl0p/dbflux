@@ -23,6 +23,8 @@ AI Client (Claude Desktop / Cursor / any MCP client)
 
 The MCP server and the DBFlux GUI app are independent processes. They share the same unified SQLite database at `~/.local/share/dbflux/dbflux.db` (profiles, governance, audit, history, sessions). Governance configured in the GUI (trusted clients, roles, policies, per-connection settings) is read by the server from that database on startup. The `--config-dir` flag is accepted for CLI compatibility but does not relocate the unified database; governance and audit always read from `~/.local/share/dbflux/dbflux.db`.
 
+**Trust boundary.** Approvals, policies and trusted clients are stored in the local `dbflux.db` without integrity protection. Any process running as your user with shell or file access, including an agent that has a shell, can edit them directly, for example approve its own pending execution with `sqlite3`. MCP governance is therefore a boundary only against agents restricted to the MCP surface; do not give an agent both MCP access and a shell or file access to your data directory.
+
 ## 2. Running the MCP Server
 
 ### Build
@@ -132,9 +134,11 @@ All six layers run inside the server process on every `tools/call` request. None
 | Approval | `wait_for_approval` | read | Wait, without polling, until one of the calling client's pending executions is decided or `timeout_secs` (default 60, from 1 to 120) elapse. Returns `approved`, `rejected` (with the reason), `expired`, `still_pending` or `not_found`; another client's request is reported as not found |
 | Approval | `approve_execution` | — | Always denied over MCP. A person approves in DBFlux |
 | Approval | `reject_execution` | — | Always denied over MCP. A person rejects in DBFlux |
-| Audit | `query_audit_logs` | read | Search and filter the audit trail |
-| Audit | `get_audit_entry` | read | Retrieve a single audit log entry by ID |
-| Audit | `export_audit_logs` | read | Download audit log entries as CSV or JSON |
+| Audit | `query_audit_logs` | read | Search and filter the calling client's own audit trail (default limit 100, maximum 1000) |
+| Audit | `get_audit_entry` | read | Retrieve one of the calling client's audit log entries by ID; another actor's entry is reported as not found |
+| Audit | `export_audit_logs` | read | Download the calling client's audit log entries as CSV or JSON (default limit 100, maximum 1000) |
+
+The audit tools only see the calling client's own events. `query_audit_logs` and `export_audit_logs` force the actor filter to the calling client's id (an `actor_id` argument is ignored), and `get_audit_entry` reports an entry recorded for another actor as not found. `limit` defaults to 100 and is capped at 1000 for both query and export.
 
 Root sections are the driver-declared object kinds shown at the root of a connection, exposed through the same seam the sidebar uses. A connection that does not advertise `DriverCapabilities::ROOT_SECTIONS` declares none, and both listing tools then refuse with an error rather than an empty list. Section ids, action ids and item ids come from the connection's own declaration: a pair the declaration does not carry, or an item the section's listing never shows, is refused as invalid parameters before any action runs. Proving an item is listed reads the listing, so it happens before the policy decision only for a client already allowed to list that section's items; another client is refused inside the authorized call, where a denial cannot observe the difference. The walk reads at most 100 pages: an item it finds is verified whatever the listing's length, and only an item it has not found with another page still unread is refused, with an error saying the item could not be verified and no action ran. Such an item is never reported as missing. An action's classification belongs to the driver that declares it, which is why `run_root_section_action` is not a fixed class: the policy engine, the approval flow and the audit row all see the class the driver declared, and an action above `read` on a read-only profile is denied with `connection_read_only`. The built-in policies list these three tools, so a read-only role can list sections and run only the actions declared as reads.
 
@@ -184,6 +188,8 @@ An actor can hold several policies on a connection, directly and through roles. 
 
 One approval runs one call. Repeating the call again queues a new request, and so does changing any argument. A rejected call never runs. An approval expires 24 hours after the call was queued.
 
+The approval queue is bounded per actor. Requesting a call that is identical (same actor, connection, tool and arguments) to one already pending and unexpired returns that pending entry instead of creating another. An actor may have at most 20 pending, unexpired approvals; the 21st distinct request is denied with an error whose message says the per-actor limit of 20 pending approvals was reached and to resolve or wait for expiry of the existing ones. On the policy-ask path, the denial is audited as an `mcp_authorize` event with outcome `failure`. An explicit `request_execution` call that reaches the limit is audited as an `mcp_tool_execute_failed` event with outcome `failure`. Expired entries do not count toward the limit. The cap and the deduplication are enforced by each runtime against the shared `dbflux.db` and are not atomic across runtimes: two runtimes that read the queue at the same time can both add an entry, so an actor may briefly exceed 20 pending approvals or hold duplicate entries.
+
 `wait_for_approval` returns `next_action`: `repeat_identical_call` for `approved`, `do_not_retry` for `rejected` and `expired`, and `call_wait_for_approval_again` for `still_pending`. `get_pending_execution` reports the same real status (`approved`, `rejected`, `expired`) instead of not found, so agents can tell them apart, but agents should prefer `wait_for_approval` over polling it.
 
 An agent that can run a background command can watch the queue instead of calling `wait_for_approval`. The `approval_required` result carries `watch_command`, a ready-to-run `<dbflux> mcp approvals watch --pending-id <id>`. It reads the same `dbflux.db` about once a second, prints exactly one JSON line `{"event": "approved" | "rejected" | "expired" | "not_found", "pending_id": ..., "tool_id": ..., "actor_id": ..., "connection_id": ..., "reason": ...}` (`reason` only for a rejection that has one) and exits `0`; `not_found` exits `1`. With `--timeout <secs>` it prints `{"event": "still_pending", "pending_id": ...}` and exits `124` when nobody decided in time. Without `--pending-id` it streams one line per event (`pending`, `approved`, `rejected`, `expired`) until `--timeout` (exit `0`) or forever, including the requests already pending at start; `--client-id <id>` keeps only that actor's requests. Stream mode reports a decision only for a request it already announced as `pending`: a request created and decided within one poll (about a second) produces no line, so follow a specific request with `--pending-id`. Every line is flushed at once. If `dbflux.db` cannot be opened, the command writes an error to stderr and exits non-zero. `dbflux mcp approvals watch --help` lists the events and exit codes.
@@ -209,6 +215,8 @@ MCP clients can never approve or reject: `approve_execution` and `reject_executi
 
 SQL Server, Turso, external IPC drivers, DynamoDB, CloudWatch and InfluxDB cannot enforce read-only, and neither can Redis Cluster connections or Redis servers that cannot answer `COMMAND INFO`. On those connections, and on any connection whose session already has an open transaction, the script is governed as `write`: the policy's decision for `write` applies (Allow, Ask or Deny), and the audit records `write`.
 
+On SQL Server and InfluxDB the class comes from a lexical reading of the text, which fails closed. On SQL Server a batch is a `read` only when it is a single `SELECT` or `WITH` statement with no other statement keyword, `INTO` clause or side-effect function outside comments, strings and quoted names, because T-SQL needs no `;` between statements and runs the rest of a batch after an unknown first word fails: `EXPLAIN`, `DESC`, `DESCRIBE` and `SHOW` are not T-SQL and rate above `read`. On InfluxDB, `SELECT ... INTO`, any write or destructive statement after a `;` (later reads stay reads; the most dangerous statement decides), Flux `to()` under any spelling, a `host:` argument and any Flux import outside a short list of pure packages rate above `read`. The check is not a parser: it cannot see what a called procedure does, and it also refuses harmless text such as a column named like a statement keyword. The database role remains the boundary.
+
 The database stops data modification in the session, except on temporary tables, which a read-only transaction in PostgreSQL and MySQL may still change, and it does not stop functions with external effects, such as PostgreSQL `dblink_exec`, `COPY ... TO PROGRAM`, `lo_export`, `pg_terminate_backend` and advisory locks, or MySQL `GET_LOCK` and user-defined functions. For a read-only MCP client, least-privilege database credentials remain the real boundary.
 
 The editor's auto-refresh uses the same enforcement. On a connection whose driver cannot enforce read-only, auto-refresh switches back to Manual.
@@ -228,6 +236,31 @@ When a connection's profile has **Read-only** switched on in the Connection Mana
 `execute_script` governs a read script as `write` on a driver that cannot enforce read-only, as described above, so on a read-only connection with such a driver it is denied too. `select_data`, `count_records` and the other read tools still run.
 
 The MCP server reads the setting from `dbflux.db` on every call, so a change made in the GUI applies to the next call without restarting the server. If the server cannot read the file, it treats the connection as read-only.
+
+### Environment safety rules
+
+A connection's environment can carry a safety rule, and the connection can add a
+stricter one of its own (see [Environments and safety rules](ENVIRONMENTS.md)).
+The server checks it on every call, right after the read-only check and before
+the policies. Reads and metadata calls are never affected. For a call above the
+`read` class:
+
+| Rule | What the call gets |
+|------|--------------------|
+| **Read-only**, or **Block destructive operations** on a destructive, `admin` or `admin_destructive` call | Denied with the error code `environment_rule_refused`. |
+| **Require typed confirmation** | Denied with the error code `environment_requires_typed_confirmation`: an MCP client cannot type a confirmation. |
+| **Require approval** | Forced into the approval flow above even when the policy would allow the call. It runs only after a person approves it and the agent repeats the same call. |
+| **Warn only** | Allowed. The warning is recorded in the audit event. |
+
+The environment rule never relaxes a role or a policy: a call the policies deny
+stays denied. Each denial is an `mcp_authorize` audit event with outcome
+`failure`; a forced approval and a warning record `environment_decision`
+(`require_approval` or `warn`) in `details_json` with the environment. Like
+**Read-only**, the rule is read from `dbflux.db` on every call, so a change
+applies to the next call. An approval covers the exact call and arguments.
+Approvals are stored in `dbflux.db` and survive a restart; they expire 24 hours
+after the call was queued, and when `dbflux.db` cannot be opened the queue
+falls back to memory, whose approvals are lost when the process closes.
 
 ### Cancelling a tool call
 
@@ -431,6 +464,11 @@ To avoid polluting developer machines during tests:
 
 - The connection's profile has **Read-only** switched on (Connection Manager → Main tab → Safety). Only `metadata` and `read` calls run on it, whatever the policies say.
 - Turn the setting off to allow writes again. The next call sees the change.
+
+### Request denied by the environment rule
+
+- The error code is `environment_rule_refused` or `environment_requires_typed_confirmation`. The connection's environment (or the connection's own safety rule) is **Read-only**, blocks destructive operations, or requires typed confirmation.
+- Change the rule in **Settings → Environments** or in the Connection Manager. The next call sees the change. See [Environment safety rules](#environment-safety-rules).
 
 ### Policy denied
 

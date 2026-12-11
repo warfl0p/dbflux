@@ -1,7 +1,9 @@
 pub(crate) mod context;
 pub(crate) mod dashboard_import;
 pub(crate) mod dashboard_source;
+pub(crate) mod diagnostics;
 pub(crate) mod dump_analysis;
+pub(crate) mod environment;
 pub(crate) mod hook;
 pub(crate) mod instance_catalog;
 pub(crate) mod item_manager;
@@ -13,7 +15,9 @@ pub(crate) mod metric_catalog;
 pub use metric_catalog::{
     DimensionFilter, MetricCatalog, MetricCatalogPage, MetricDescriptor, MetricNamespace,
 };
+mod generated_password;
 pub(crate) mod profile;
+pub use generated_password::{ConnectionRuntime, GeneratedPassword};
 pub mod profile_manager;
 pub(crate) mod proxy;
 pub mod proxy_manager;
@@ -41,6 +45,16 @@ pub trait TreeStore {
 }
 
 pub use context::{ExecutionContext, ExecutionSourceContext, MetricQuerySeries};
+pub use diagnostics::{
+    CheckOutcome, CheckResult, CheckSummary, DiagnosticGroup, DiagnosticProbe, DiagnosticReport,
+    DiagnosticStep, DiagnosticVerdict, EnglishReportText, OutcomeCounts, PrivilegeObservation,
+    ReportLabel, ReportText, SuggestedFix, TlsObservation, redact_text,
+};
+pub use environment::{
+    EnvironmentAudit, EnvironmentCatalog, EnvironmentDecision, EnvironmentDefinition,
+    EnvironmentRef, EnvironmentRefusal, EnvironmentRule, EnvironmentTaggedSink, EnvironmentTone,
+    decide_environment_rule,
+};
 pub use hook::{
     ConnectionHook, ConnectionHookBindings, ConnectionHooks, DetachedProcessHandle,
     DetachedProcessReceiver, DetachedProcessSender, HookContext, HookExecution, HookExecutionMode,
@@ -84,5 +98,5 @@ pub use proxy::{ProxyAuth, ProxyKind, ProxyProfile, host_matches_no_proxy};
 pub use proxy_manager::ProxyManager;
 pub use ssh_tunnel_manager::SshTunnelManager;
 pub use tree::{ConnectionTree, ConnectionTreeNode, ConnectionTreeNodeKind};
-pub use tree_manager::ConnectionTreeManager;
+pub use tree_manager::{ConnectionTreeManager, TreeSnapshotSink};
 pub use uri::{decode_uri_component, split_uri_host_port, uri_host};

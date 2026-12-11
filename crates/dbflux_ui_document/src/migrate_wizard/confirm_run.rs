@@ -30,7 +30,8 @@ use dbflux_components::tokens::{
 };
 use dbflux_components::typography::AppFonts;
 use dbflux_core::{
-    CancelToken, Connection, LogErr, OrderResult, TableRef, TaskId, TaskKind, TaskTarget,
+    CancelToken, Connection, ExecutionClassification, LogErr, OrderResult, TableRef, TaskId,
+    TaskKind, TaskTarget,
 };
 use dbflux_transfer::TableMappingMode;
 use dbflux_transfer::TableTransferStatus;
@@ -121,6 +122,32 @@ impl PlanSummary {
     pub fn has_destructive(&self) -> bool {
         self.rows.iter().any(|row| row.destructive)
     }
+}
+
+/// The classes the environment rule of the TARGET profile decides on: every
+/// table is written (`Write`), a table the run creates or drops changes the
+/// schema (`Admin`), one it empties discards data (`Destructive`), and
+/// disabling referential integrity drops the target's constraints for the
+/// run, which is destructive on its own.
+fn environment_classes_of(
+    configs: &[TableMigrationConfig],
+    disable_referential_integrity: bool,
+) -> Vec<ExecutionClassification> {
+    let mut classes = vec![ExecutionClassification::Write];
+    if disable_referential_integrity {
+        classes.push(ExecutionClassification::Destructive);
+    }
+    for config in configs {
+        let class = match config.mapping_mode {
+            TableMappingMode::Create | TableMappingMode::Recreate => ExecutionClassification::Admin,
+            TableMappingMode::Truncate => ExecutionClassification::Destructive,
+            TableMappingMode::Existing | TableMappingMode::Skip => continue,
+        };
+        if !classes.contains(&class) {
+            classes.push(class);
+        }
+    }
+    classes
 }
 
 /// Assembles the Confirm summary from the mapping configs — the same
@@ -534,11 +561,28 @@ impl ConfirmRunPhase {
         // non-destructive plan leaves the flag `false` and needs no ack.
         self.confirmed_destructive = self.summary.has_destructive();
 
-        cx.emit(ConfirmRunEvent::RunStarted);
         self.start_migration(cx);
     }
 
     fn start_migration(&mut self, cx: &mut Context<Self>) {
+        let classes = environment_classes_of(&self.configs, self.disable_referential_integrity);
+        let target = format!(
+            "{} -> {}",
+            self.summary.source_container, self.summary.target_container
+        );
+        let allowed = crate::data_grid_panel::environment_write::environment_allows_classes(
+            &self.app_state,
+            self.target_profile_id,
+            &classes,
+            &target,
+            cx,
+        );
+        if !allowed {
+            return;
+        }
+
+        cx.emit(ConfirmRunEvent::RunStarted);
+
         let source_connection = Arc::clone(&self.source_connection);
         let target_connection = Arc::clone(&self.target_connection);
         let source_database = self.source_database.clone();
@@ -1264,19 +1308,12 @@ impl ConfirmRunPhase {
         cx: &App,
     ) -> AnyElement {
         let theme = cx.theme();
-        let spinner_frame = self
-            .run_started_at
-            .map(|started| {
-                (started.elapsed().as_millis() / u128::from(Spinner::INTERVAL_MS)) as usize
-            })
-            .unwrap_or_default();
-
         let marker = match status {
             TableRunStatus::Done => Icon::new(AppIcon::CircleCheck)
                 .size(MigrateRunMetrics::STATUS_ICON)
                 .color(theme.success)
                 .into_any_element(),
-            TableRunStatus::Running => Spinner::new(spinner_frame).into_any_element(),
+            TableRunStatus::Running => Spinner::live().into_any_element(),
             TableRunStatus::Pending => StatusIndicator::new(Status::Idle).into_any_element(),
         };
 
@@ -1693,3 +1730,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod environment_tests;

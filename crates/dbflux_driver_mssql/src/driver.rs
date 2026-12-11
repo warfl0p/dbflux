@@ -8,27 +8,31 @@ use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use dbflux_core::QueryGenerator;
 use dbflux_core::secrecy::{ExposeSecret, SecretString};
 use dbflux_core::{
-    AddColumnRequest, AlterColumnRequest, CodeGenCapabilities, CodeGenerator, ColumnAssignment,
+    AddCheckRequest, AddColumnRequest, AddForeignKeyRequest, AddPrimaryKeyRequest,
+    AddUniqueRequest, AlterColumnRequest, CodeGenCapabilities, CodeGenerator, ColumnAssignment,
     ColumnInfo, ColumnMeta, Connection, ConnectionErrorFormatter, ConnectionExt, ConnectionProfile,
     ConstraintInfo, ConstraintKind, CreationBlocker, CrudResult, CustomTypeInfo, CustomTypeKind,
     DatabaseCategory, DatabaseInfo, DbConfig, DbDriver, DbError, DbKind, DbSchemaInfo,
     DdlCapabilities, DdlRejection, DeploymentClass, DescribeRequest, DocumentConnection,
     DriverCapabilities, DriverFormDef, DriverLimits, DriverMetadata, DropColumnRequest,
+    DropForeignKeyRequest, DropNamedConstraintRequest, DropPrimaryKeyRequest,
     ExecutionSourceContext, ExplainRequest, ForeignKeyBuilder, ForeignKeyInfo, FormFieldKind,
     FormSection, FormTab, FormValues, FormattedError, Icon, IdentitySpec, IndexData, IndexInfo,
     InstanceCatalog, IsolationLevel, KeyValueConnection, MetadataCompleteness,
     MissingCreationMetadata, MutationCapabilities, PaginationStyle, PlaceholderStyle,
     PrimaryKeySpec, QueryCancelHandle, QueryCapabilities, QueryErrorFormatter, QueryHandle,
     QueryLanguage, QueryRequest, QueryResult, RecordIdentity, RelationalConnection,
-    RelationalSchema, RoutineInfo, RoutineKind, Row, RowDelete, RowInsert, RowPatch,
-    SchemaFeatures, SchemaForeignKeyBuilder, SchemaForeignKeyInfo, SchemaIndexBuilder,
+    RelationalSchema, RenameColumnRequest, RoutineInfo, RoutineKind, Row, RowDelete, RowInsert,
+    RowPatch, SchemaFeatures, SchemaForeignKeyBuilder, SchemaForeignKeyInfo, SchemaIndexBuilder,
     SchemaIndexInfo, SchemaLoadingStrategy, SchemaSnapshot, SortDirection, SqlDialect,
     SqlMutationGenerator, SshTunnelConfig, SyntaxInfo, TableBrowseRequest, TableCountRequest,
     TableCreationMetadata, TableInfo, TransactionCapabilities, TransactionStateNote,
     TransferFamily, Value, ViewInfo, WhereOperator, field, field_password, field_required,
     field_use_uri, generate_delete_template, generate_drop_table, generate_insert_template,
     generate_select_star, generate_truncate, generate_update_template, render_semantic_filter_sql,
-    sanitize_uri, ssh_tab, validate_ddl_fragment, when_checked, when_unchecked, with_default,
+    sanitize_uri, ssh_tab, validate_check_condition, validate_constraint_columns,
+    validate_ddl_fragment, validate_dialect_column_type, validated_referential_action,
+    when_checked, when_unchecked, with_default,
 };
 use dbflux_core::{decode_uri_component, split_uri_host_port, uri_host};
 use dbflux_ssh::{OpenedSshTunnel, SshTunnel};
@@ -226,7 +230,7 @@ pub static METADATA: LazyLock<DriverMetadata> = LazyLock::new(|| DriverMetadata 
         transactional_ddl: true,
         supports_add_column: true,
         supports_drop_column: true,
-        supports_rename_column: false,
+        supports_rename_column: true,
         supports_alter_column: true,
         supports_add_constraint: true,
         supports_drop_constraint: true,
@@ -291,6 +295,10 @@ pub struct MssqlDialect;
 static MSSQL_DIALECT: MssqlDialect = MssqlDialect;
 
 impl SqlDialect for MssqlDialect {
+    fn bracket_quoted_identifiers(&self) -> bool {
+        true
+    }
+
     fn type_value_expressions(&self, type_name: &str) -> Vec<&'static str> {
         use dbflux_core::TypeFamily;
 
@@ -584,6 +592,20 @@ impl MssqlCodeGenerator {
     fn qualified(&self, schema: Option<&str>, name: &str) -> String {
         MSSQL_DIALECT.qualified_table(schema, name)
     }
+
+    fn quote_list(&self, columns: &[String]) -> String {
+        columns
+            .iter()
+            .map(|column| self.quote(column))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// T-SQL string literal for a procedure argument: `N'...'` with every
+    /// single quote doubled.
+    fn unicode_literal(value: &str) -> String {
+        format!("N'{}'", value.replace('\'', "''"))
+    }
 }
 
 impl CodeGenerator for MssqlCodeGenerator {
@@ -591,12 +613,47 @@ impl CodeGenerator for MssqlCodeGenerator {
         CodeGenCapabilities::ADD_COLUMN
             | CodeGenCapabilities::DROP_COLUMN
             | CodeGenCapabilities::ALTER_COLUMN
+            | CodeGenCapabilities::RENAME_COLUMN
+            | CodeGenCapabilities::FOREIGN_KEYS
+            | CodeGenCapabilities::CONSTRAINTS
+    }
+
+    fn generate_add_foreign_key(&self, req: &AddForeignKeyRequest) -> Option<String> {
+        let on_delete = validated_referential_action(req.on_delete, "ON DELETE").ok()?;
+        let on_update = validated_referential_action(req.on_update, "ON UPDATE").ok()?;
+
+        let mut sql = format!(
+            "ALTER TABLE {}\n    ADD CONSTRAINT {}\n    FOREIGN KEY ({})\n    REFERENCES {} ({})",
+            self.qualified(req.schema_name, req.table_name),
+            self.quote(req.constraint_name),
+            self.quote_list(req.columns),
+            self.qualified(req.ref_schema, req.ref_table),
+            self.quote_list(req.ref_columns)
+        );
+
+        if let Some(action) = on_delete {
+            sql.push_str(&format!("\n    ON DELETE {action}"));
+        }
+        if let Some(action) = on_update {
+            sql.push_str(&format!("\n    ON UPDATE {action}"));
+        }
+        sql.push(';');
+
+        Some(sql)
+    }
+
+    fn generate_drop_foreign_key(&self, req: &DropForeignKeyRequest) -> Option<String> {
+        Some(format!(
+            "ALTER TABLE {} DROP CONSTRAINT {};",
+            self.qualified(req.schema_name, req.table_name),
+            self.quote(req.constraint_name)
+        ))
     }
 
     /// T-SQL's `ALTER TABLE ... ADD` grammar has no `COLUMN` keyword (unlike
     /// `DROP COLUMN` / `ALTER COLUMN`, which both require it).
     fn generate_add_column(&self, req: &AddColumnRequest) -> Result<Vec<String>, DdlRejection> {
-        validate_ddl_fragment(req.type_name, "column type")?;
+        validate_dialect_column_type(req.type_name, "column type", &MSSQL_DIALECT)?;
         if let Some(default) = req.default {
             validate_ddl_fragment(default, "column default")?;
         }
@@ -629,6 +686,100 @@ impl CodeGenerator for MssqlCodeGenerator {
         )])
     }
 
+    /// `sp_rename` takes the object as a single multipart string literal, so
+    /// each part is bracket-quoted (doubling `]`) before the whole name is
+    /// escaped as an `N'...'` literal. The new name is a bare literal.
+    fn generate_rename_column(
+        &self,
+        req: &RenameColumnRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let object = format!(
+            "{}.{}",
+            self.qualified(req.schema_name, req.table_name),
+            self.quote(req.from_column)
+        );
+        Ok(vec![format!(
+            "EXEC sp_rename {}, {}, N'COLUMN';",
+            Self::unicode_literal(&object),
+            Self::unicode_literal(req.to_column)
+        )])
+    }
+
+    fn generate_add_primary_key(
+        &self,
+        req: &AddPrimaryKeyRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        validate_constraint_columns(req.columns, "primary key")?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD PRIMARY KEY ({});",
+            table,
+            self.quote_list(req.columns)
+        )])
+    }
+
+    fn generate_drop_primary_key(
+        &self,
+        req: &DropPrimaryKeyRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let name = req.constraint_name.ok_or_else(|| DdlRejection {
+            reason: "cannot drop the primary key: its constraint name was not introspected, and this driver must name the constraint to drop it".to_string(),
+            followup: None,
+        })?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} DROP CONSTRAINT {};",
+            table,
+            self.quote(name)
+        )])
+    }
+
+    fn generate_add_unique(&self, req: &AddUniqueRequest) -> Result<Vec<String>, DdlRejection> {
+        validate_constraint_columns(req.columns, "unique constraint")?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD CONSTRAINT {} UNIQUE ({});",
+            table,
+            self.quote(req.constraint_name),
+            self.quote_list(req.columns)
+        )])
+    }
+
+    fn generate_drop_unique(
+        &self,
+        req: &DropNamedConstraintRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} DROP CONSTRAINT {};",
+            table,
+            self.quote(req.constraint_name)
+        )])
+    }
+
+    fn generate_add_check(&self, req: &AddCheckRequest) -> Result<Vec<String>, DdlRejection> {
+        validate_check_condition(req.expression, "check condition", true)?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD CONSTRAINT {} CHECK ({});",
+            table,
+            self.quote(req.constraint_name),
+            req.expression
+        )])
+    }
+
+    fn generate_drop_check(
+        &self,
+        req: &DropNamedConstraintRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} DROP CONSTRAINT {};",
+            table,
+            self.quote(req.constraint_name)
+        )])
+    }
+
     /// SQL Server's `ALTER COLUMN` always requires the full data type, and
     /// omitting `NULL`/`NOT NULL` leaves the server to decide nullability —
     /// this generator never relies on that ambiguity, so a type change
@@ -647,7 +798,7 @@ impl CodeGenerator for MssqlCodeGenerator {
         }
 
         if let Some(new_type) = req.new_type {
-            validate_ddl_fragment(new_type, "column type")?;
+            validate_dialect_column_type(new_type, "column type", &MSSQL_DIALECT)?;
         }
 
         let table = self.qualified(req.schema_name, req.table_name);
@@ -1125,24 +1276,6 @@ fn build_runtime() -> Result<Runtime, DbError> {
         })
 }
 
-/// Short, non-reversible fingerprint of a password for diagnostic logs.
-///
-/// Uses SHA-256 with a fixed seed string and returns the leading 16 hex chars
-/// of the digest. The point is to let users compare two values for equality
-/// (e.g. "did the password reaching tiberius differ from what I typed?")
-/// without ever exposing the password itself.
-fn password_fingerprint(password: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(b"dbflux-mssql-password-fingerprint:v1");
-    hasher.update(password.as_bytes());
-    let digest = hasher.finalize();
-    // SHA-256 always produces a 32-byte digest, so `get(..8)` is infallible —
-    // the `unwrap_or_default` is just to keep clippy's indexing_slicing lint
-    // happy without an `expect`.
-    hex::encode(digest.get(..8).unwrap_or_default())
-}
-
 /// Removes tiberius's per-response deadline (30 seconds by default since
 /// 0.13). The driver cannot honor a statement timeout safely, so a slow query
 /// runs until it finishes or the user cancels it, as it did before.
@@ -1260,14 +1393,6 @@ impl MssqlDriver {
     ) -> Result<Box<dyn Connection>, DbError> {
         let uri = inject_password_into_mssql_uri(base_uri, password);
         log::info!("Connecting to SQL Server via URI {}", sanitize_uri(&uri));
-        if let Some(pw) = password {
-            log::debug!(
-                "URI auth payload — password_chars: {}, password_bytes: {}, password_fingerprint: {}",
-                pw.chars().count(),
-                pw.len(),
-                password_fingerprint(pw),
-            );
-        }
 
         // Prefer our own URL parser when the URI looks like one
         // (`sqlserver://` / `mssql://`). Tiberius's ADO parser is too
@@ -1352,13 +1477,6 @@ impl MssqlDriver {
         );
 
         let resolved_password = password.unwrap_or("");
-        log::debug!(
-            "Auth payload — user_len: {}, password_chars: {}, password_bytes: {}, password_fingerprint: {}",
-            config.user.chars().count(),
-            resolved_password.chars().count(),
-            resolved_password.len(),
-            password_fingerprint(resolved_password),
-        );
 
         let tiberius_config = build_tiberius_config(&MssqlConnectParams {
             host: &config.host,
@@ -5567,6 +5685,21 @@ pub(crate) fn mssql_create_table_ddl(
         ));
     };
 
+    // Types and defaults are interpolated verbatim, so a table declared by a
+    // caller (the table editor) must not smuggle a second statement in them.
+    for column in columns {
+        validate_dialect_column_type(
+            &column.type_name,
+            &format!("type of column '{}'", column.name),
+            &MSSQL_DIALECT,
+        )
+        .map_err(|rejection| DbError::NotSupported(rejection.reason))?;
+        if let Some(default) = column.default_value.as_deref() {
+            validate_ddl_fragment(default, &format!("default of column '{}'", column.name))
+                .map_err(|rejection| DbError::NotSupported(rejection.reason))?;
+        }
+    }
+
     let mut lines: Vec<String> = Vec::with_capacity(columns.len() + 1);
     for column in columns {
         let mut line = format!(
@@ -5827,6 +5960,22 @@ fn dependents_from_rows(rows: Vec<(String, String, String)>) -> Vec<dbflux_core:
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mssql_declares_bracket_quoted_identifiers_for_check_conditions() {
+        use dbflux_core::SqlDialect as _;
+
+        let dialect = &super::MSSQL_DIALECT;
+        assert!(dialect.bracket_quoted_identifiers());
+        assert!(
+            dbflux_core::validate_check_condition(
+                "[qty)name] > 0 AND [it's] <> 'x'",
+                "check condition",
+                dialect.bracket_quoted_identifiers()
+            )
+            .is_ok()
+        );
+    }
+
     #[test]
     fn mssql_type_value_expressions() {
         use dbflux_core::SqlDialect as _;
@@ -7485,6 +7634,46 @@ mod tests {
     }
 
     #[test]
+    fn mssql_codegen_accepts_bracket_quoted_alias_types() {
+        let generator = MssqlCodeGenerator;
+        let add = |type_name: &str| {
+            generator.generate_add_column(&AddColumnRequest {
+                table_name: "users",
+                schema_name: Some("dbo"),
+                column_name: "code",
+                type_name,
+                nullable: true,
+                default: None,
+            })
+        };
+
+        assert_eq!(
+            add("[dbo].[Order Code]").expect("bracketed alias type"),
+            vec!["ALTER TABLE [dbo].[users] ADD [code] [dbo].[Order Code];"]
+        );
+
+        for smuggled in [
+            "[dbo].[Order Code], DROP COLUMN x",
+            "[dbo].[Order Code] DROP COLUMN x",
+            "[x]; DROP TABLE t",
+            "[a'b]",
+            "int, [x]",
+        ] {
+            assert!(add(smuggled).is_err(), "{smuggled} must be rejected");
+        }
+
+        let alter = generator.generate_alter_column(&AlterColumnRequest {
+            table_name: "users",
+            schema_name: Some("dbo"),
+            column_name: "code",
+            new_type: Some("[dbo].[Order Code]"),
+            nullable: Some(true),
+            default: None,
+        });
+        assert!(alter.is_ok(), "{alter:?}");
+    }
+
+    #[test]
     fn mssql_codegen_generates_drop_column_with_column_keyword() {
         let generator = MssqlCodeGenerator;
         let request = DropColumnRequest {
@@ -7897,6 +8086,91 @@ mod tests {
 
         assert!(!ddl.contains("IDENTITY"), "got: {ddl}");
         assert!(!ddl.contains("PRIMARY KEY"), "got: {ddl}");
+    }
+
+    // ── Declared tables (metadata built by the table editor) ─────────────
+
+    fn declared_metadata(identity: Option<IdentitySpec>) -> TableCreationMetadata {
+        TableCreationMetadata {
+            schema: Some("dbo".to_string()),
+            table: "gen_users".to_string(),
+            completeness: MetadataCompleteness::Complete,
+            identity,
+            primary_key: Some(PrimaryKeySpec {
+                columns: vec!["Name".to_string(), "ID".to_string()],
+            }),
+            blockers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn mssql_create_table_renders_declared_table_without_identity() {
+        let mut table = creation_table();
+        table.columns.as_mut().expect("columns")[3].default_value = Some("((0))".to_string());
+
+        let ddl = mssql_create_table_ddl(&table, Some(&declared_metadata(None))).expect("render");
+
+        assert_eq!(
+            ddl,
+            "CREATE TABLE [dbo].[gen_users] (\n\
+             \x20   [ID] DECIMAL(38,0) NOT NULL,\n\
+             \x20   [Name] NVARCHAR(50) NOT NULL,\n\
+             \x20   [Bio] NVARCHAR(MAX) NULL,\n\
+             \x20   [Balance] DECIMAL(12,4) NOT NULL DEFAULT ((0)),\n\
+             \x20   [Stamp] DATETIME2(3) NULL,\n\
+             \x20   PRIMARY KEY ([Name], [ID])\n\
+             )"
+        );
+    }
+
+    #[test]
+    fn mssql_create_table_renders_declared_identity_column() {
+        let identity = IdentitySpec {
+            column: "ID".to_string(),
+            seed: "1".to_string(),
+            increment: "1".to_string(),
+        };
+
+        let ddl =
+            mssql_create_table_ddl(&creation_table(), Some(&declared_metadata(Some(identity))))
+                .expect("render");
+
+        assert!(
+            ddl.contains("[ID] DECIMAL(38,0) IDENTITY(1, 1) NOT NULL,"),
+            "got: {ddl}"
+        );
+        assert!(ddl.contains("PRIMARY KEY ([Name], [ID])"), "got: {ddl}");
+    }
+
+    #[test]
+    fn mssql_create_table_refuses_default_with_statement_terminator_naming_the_column() {
+        let mut table = creation_table();
+        table.columns.as_mut().expect("columns")[3].default_value =
+            Some("0; DROP TABLE x".to_string());
+
+        let error = mssql_create_table_ddl(&table, Some(&declared_metadata(None)))
+            .expect_err("must refuse");
+
+        assert!(matches!(error, DbError::NotSupported(_)), "got: {error:?}");
+        assert!(
+            error.to_string().contains("default of column 'Balance'"),
+            "got: {error}"
+        );
+    }
+
+    #[test]
+    fn mssql_create_table_refuses_type_with_statement_terminator_naming_the_column() {
+        let mut table = creation_table();
+        table.columns.as_mut().expect("columns")[1].type_name = "INT; DROP TABLE x".to_string();
+
+        let error = mssql_create_table_ddl(&table, Some(&declared_metadata(None)))
+            .expect_err("must refuse");
+
+        assert!(matches!(error, DbError::NotSupported(_)), "got: {error:?}");
+        assert!(
+            error.to_string().contains("type of column 'Name'"),
+            "got: {error}"
+        );
     }
 
     // ── Fail-closed refusals ───────────────────────────────────────────
@@ -8455,3 +8729,6 @@ mod query_safety_tests {
         })
     }
 }
+
+#[cfg(test)]
+mod constraint_codegen_tests;

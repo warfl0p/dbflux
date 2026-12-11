@@ -32,7 +32,7 @@ export const DOCS_SECTIONS: readonly DocsSection[] = [
   {
     id: 'start',
     title: 'Start here',
-    entries: ['install', 'getting_started', 'usage', 'connections'],
+    entries: ['install', 'getting_started', 'usage', 'connections', 'connection_diagnostics'],
   },
   {
     id: 'using',
@@ -58,9 +58,13 @@ export const DOCS_SECTIONS: readonly DocsSection[] = [
   {
     id: 'configure',
     title: 'Configuring',
-    entries: ['settings', 'lua', 'data_and_privacy', 'privacy'],
+    entries: ['settings', 'environments', 'lua', 'data_and_privacy', 'privacy'],
   },
-  { id: 'integrate', title: 'Integrations', entries: ['mcp_ai_integration', 'audit'] },
+  {
+    id: 'integrate',
+    title: 'Integrations',
+    entries: ['mcp_ai_integration', 'cli', 'headless_server', 'audit'],
+  },
   { id: 'reference', title: 'Reference', entries: ['keyboard', 'drivers', 'concepts'] },
   {
     id: 'drivers',
@@ -109,6 +113,7 @@ export const DOC_TITLES: Readonly<Record<string, string>> = {
   getting_started: 'Getting started',
   usage: 'Usage guide',
   connections: 'Connecting',
+  connection_diagnostics: 'Connection diagnostics',
   schema_browser: 'Schema browser',
   editor: 'Query editor',
   results: 'Results',
@@ -123,9 +128,11 @@ export const DOC_TITLES: Readonly<Record<string, string>> = {
   dashboards: 'Dashboards',
   dashboards_and_audit: 'Dashboards & audit',
   settings: 'Settings & hooks',
+  environments: 'Environments',
   lua: 'Lua scripting',
   data_and_privacy: 'Data & privacy',
   mcp_ai_integration: 'AI + MCP',
+  headless_server: 'Headless server',
   audit: 'Audit events',
   keyboard: 'Keyboard reference',
   drivers: 'Drivers',

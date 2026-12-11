@@ -65,6 +65,7 @@ const SPINNER_FRAMES: usize = 8;
 #[derive(IntoElement)]
 pub struct Spinner {
     frame: usize,
+    live: bool,
 }
 
 impl Spinner {
@@ -72,6 +73,15 @@ impl Spinner {
     pub fn new(frame: usize) -> Self {
         Self {
             frame: frame % SPINNER_FRAMES,
+            live: false,
+        }
+    }
+
+    /// Create a spinner that animates itself from the shared live clock.
+    pub fn live() -> Self {
+        Self {
+            frame: 0,
+            live: true,
         }
     }
 
@@ -87,7 +97,7 @@ const LOADER_GLYPH: &str = "icons/ui/loader.svg";
 
 impl RenderOnce for Spinner {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let _frame = self.frame;
+        let (_frame, _live) = (self.frame, self.live);
 
         div()
             .flex()

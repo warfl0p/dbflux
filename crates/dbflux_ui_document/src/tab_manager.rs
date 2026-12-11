@@ -447,6 +447,15 @@ impl TabManager {
                         target: target.clone(),
                     });
                 }
+                DocumentEvent::SchemaChanged {
+                    profile_id,
+                    database,
+                } => {
+                    cx.emit(TabManagerEvent::SchemaChanged {
+                        profile_id: *profile_id,
+                        database: database.clone(),
+                    });
+                }
                 _ => {}
             });
         });
@@ -896,6 +905,11 @@ pub enum TabManagerEvent {
     /// [`ReferencedRowTarget`]).
     OpenReferencedRow {
         target: ReferencedRowTarget,
+    },
+    /// A document ran DDL; the connection's schema listing is stale.
+    SchemaChanged {
+        profile_id: uuid::Uuid,
+        database: Option<String>,
     },
 }
 

@@ -1,3 +1,4 @@
+mod column_steps;
 #[allow(dead_code)]
 mod syntax;
 
@@ -12,8 +13,8 @@ use dbflux_core::{
 };
 
 use self::syntax::{
-    ColumnChange, CreateTable, DefaultChange, KeyDeclaration, KeyDeclarationOrigin, KeyKind,
-    KeyTerm, TableConstraint, parse_create_index, parse_create_table,
+    CheckOwner, ColumnChange, CreateTable, DefaultChange, KeyDeclaration, KeyDeclarationOrigin,
+    KeyKind, KeyTerm, TableConstraint, parse_create_index, parse_create_table,
 };
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection as RusqliteConnection, OptionalExtension};
@@ -34,6 +35,37 @@ impl SqliteTableAlterPlanner {
     }
 }
 
+impl SqliteTableAlterPlanner {
+    fn prepare_with_column_steps(
+        &self,
+        request: &TableAlterRequest,
+        split: column_steps::SplitRequest,
+    ) -> Result<Box<dyn PreparedTableAlter>, DbError> {
+        let table = &request.table.name;
+        {
+            let state = SqliteConnectionState::lock_checked(&self.state)?;
+            if !state.is_autocommit() {
+                return Err(DbError::NotSupported(
+                    "SQLite table alteration planning requires an autocommit connection"
+                        .to_string(),
+                ));
+            }
+            split.steps.validate(&state, table)?;
+        }
+        let statements = split.steps.statements(table)?;
+        let managed = split
+            .managed
+            .map(|managed_request| self.prepare(&managed_request))
+            .transpose()?;
+        Ok(Box::new(column_steps::ColumnStepsPlan::new(
+            self.state.clone(),
+            table.clone(),
+            managed,
+            statements,
+        )))
+    }
+}
+
 impl TableAlterPlanner for SqliteTableAlterPlanner {
     fn prepare(&self, request: &TableAlterRequest) -> Result<Box<dyn PreparedTableAlter>, DbError> {
         if request.table.name.is_empty() {
@@ -50,6 +82,9 @@ impl TableAlterPlanner for SqliteTableAlterPlanner {
             return Err(DbError::NotSupported(
                 "SQLite table alteration planning supports the main schema only".to_string(),
             ));
+        }
+        if let Some(split) = column_steps::split_request(request)? {
+            return self.prepare_with_column_steps(request, split);
         }
         if let Some(rebuild_changes) = selected_rebuild_changes(&request.operations)? {
             let state = SqliteConnectionState::lock_checked(&self.state)?;
@@ -362,6 +397,7 @@ fn prepare_rebuild_plan_typed(
         &observation.indexes,
         &resolved_foreign_keys,
     )?;
+    reject_rebuild_check_dependencies(table, &parsed, &changes)?;
     let table_metadata = observation
         .table_metadata
         .iter()
@@ -1144,6 +1180,12 @@ fn selected_rebuild_changes(
                     "SQLite table alteration request contains an unsupported selected change: {description}"
                 )));
             }
+            TableAlterOperation::AddColumn { .. } | TableAlterOperation::RenameColumn { .. } => {
+                return Err(DbError::NotSupported(
+                    "SQLite rebuild planning does not accept add or rename operations directly"
+                        .to_string(),
+                ));
+            }
         }
     }
     if needs_rebuild {
@@ -1281,6 +1323,11 @@ fn validate_rebuild_semantic_delta(
             "SQLite rebuild semantic proof changed retained column order or names for main.{table}"
         )));
     }
+    if source.table_check_clauses() != rewritten.table_check_clauses() {
+        return Err(DbError::NotSupported(format!(
+            "SQLite rebuild semantic proof changed the table-level CHECK constraints for main.{table}"
+        )));
+    }
     for (before, after) in retained_source.iter().zip(&rewritten_columns) {
         let change = changes
             .alterations
@@ -1324,6 +1371,7 @@ fn column_facts_match(left: &self::syntax::ColumnFacts, right: &self::syntax::Co
         && left.primary_key_order == right.primary_key_order
         && left.primary_key_descending == right.primary_key_descending
         && left.unique == right.unique
+        && left.checks == right.checks
         && match (&left.foreign_key, &right.foreign_key) {
             (Some(left), Some(right)) => {
                 left.columns == right.columns
@@ -3197,6 +3245,34 @@ fn reject_rebuild_dependencies(
     Ok(())
 }
 
+fn reject_rebuild_check_dependencies(
+    table: &str,
+    parsed: &CreateTable,
+    changes: &RebuildChanges,
+) -> Result<(), DbError> {
+    let selected = changes
+        .alterations
+        .iter()
+        .map(|change| change.name.as_str())
+        .chain(changes.drops.iter().map(String::as_str));
+    for column in selected {
+        match parsed.retained_check_using(column, &changes.drops) {
+            Some(CheckOwner::Column(owner)) => {
+                return Err(DbError::NotSupported(format!(
+                    "SQLite rebuild found known dependency: CHECK constraint on main.{table}.{owner} uses selected column {column}"
+                )));
+            }
+            Some(CheckOwner::Table(clause)) => {
+                return Err(DbError::NotSupported(format!(
+                    "SQLite rebuild found known dependency: table CHECK constraint {clause} on main.{table} uses selected column {column}"
+                )));
+            }
+            None => {}
+        }
+    }
+    Ok(())
+}
+
 #[allow(dead_code)]
 fn reject_rebuild_dependencies_legacy(
     table: &str,
@@ -3989,6 +4065,15 @@ fn parsed_default_matches_catalog(parsed: Option<&str>, catalog: Option<&str>) -
         (Some(parsed), Some(catalog)) if parsed == catalog => true,
         (Some(parsed), Some(catalog)) => {
             let mut parsed = parsed.trim();
+            if parsed.len() >= 2
+                && parsed.starts_with('(')
+                && parsed.ends_with(')')
+                && parsed
+                    .get(1..parsed.len() - 1)
+                    .is_some_and(|inner| inner.trim() == catalog)
+            {
+                return true;
+            }
             while let Some(inner) = outer_parenthesized(parsed) {
                 parsed = inner.trim();
             }
@@ -4304,8 +4389,19 @@ mod tests {
         AFTER_REBUILD_OBSERVATION_CAPTURE, BEFORE_NATIVE_CAPTURE_SECOND_READ,
         BEFORE_NATIVE_DROP_BEGIN, BEFORE_REBUILD_CAPTURE_SECOND_READ, BEFORE_REBUILD_WRITE_LOCK,
         ForeignKeyCapture, REBUILD_TEST_HOOK_LOCK, SQLITE_ENGINE_VERSION_OVERRIDE,
-        TableColumnCapture, TableMetadataCapture, resolve_foreign_key_relationships,
+        TableColumnCapture, TableMetadataCapture, parsed_default_matches_catalog,
+        resolve_foreign_key_relationships,
     };
+
+    #[test]
+    fn expression_default_proof_strips_exactly_one_outer_parenthesis_layer() {
+        assert!(parsed_default_matches_catalog(
+            Some("((1 + 2) * 3)"),
+            Some("(1 + 2) * 3")
+        ));
+        assert!(parsed_default_matches_catalog(Some("(')')"), Some("')'")));
+        assert!(!parsed_default_matches_catalog(Some("(1)"), Some("2")));
+    }
     use crate::driver::{SqliteConnection, SqliteConnectionState};
     use dbflux_core::{
         Connection, DbError, PreparedTableAlter, TableAlterExpectedColumn, TableAlterOperation,

@@ -11,6 +11,7 @@
 
 ## 功能
 
+- 支持 Amazon RDS IAM 认证，由 AWS SDK 为每个新连接生成令牌。
 - PostgreSQL 关系型驱动程序，支持 SQL 查询执行与 Schema 发现。
 - 原生控制台（`NATIVE_CONSOLE`）：表会停靠一个控制台，数据库在侧边栏中的菜单也可以在单独的标签页中打开一个控制台；它通过 `Connection::execute` 一次运行一行 SQL 语句，并使用编辑器的校验、危险查询确认、审计记录和查询历史。该驱动会执行 `QueryRequest::limit`（`REQUEST_ROW_LIMIT`），因此控制台命令会带上编辑器的行数上限。
 - 支持 schema、表、视图、索引、外键、CHECK 约束、唯一约束与自定义类型。
@@ -21,6 +22,7 @@
 - 结构化查询计划（`Connection::query_plan`）：对恰好一条语句运行 `EXPLAIN (FORMAT JSON)`，除非请求分析计划，否则不使用 `ANALYZE`，因此该语句不会被执行，并把计划树（操作、关系、索引、预估成本与行数、其他属性）映射到与驱动程序无关的计划模型。包含多条语句的查询或空查询会在发送任何内容之前被拒绝。
 - 分析计划（`QueryPlanRequest::analyzed`、`supports_explain_analyze`）：运行 `EXPLAIN (ANALYZE, FORMAT JSON)`，并映射 `Actual Startup Time`、`Actual Total Time`、`Actual Rows`、`Actual Loops`、`Planning Time` 与 `Execution Time`；`Rows Removed by Filter` 等引擎细节保留在节点的详情中。只接受共享分类器标记为 `Read` 或 `Metadata` 的语句，写入语句会在发送任何内容之前被拒绝，语句在 `BEGIN READ ONLY` 中运行并被回滚，因此即便分类器漏掉了某个写入（例如会插入数据的 volatile 函数），服务器也会拒绝它，但写入 `TEMPORARY` 表除外，只读事务仍然允许这种写入（事务之后会被回滚）。
 - 包含 PostgreSQL 专属的 SQL/代码生成，面向 CRUD、索引、重建索引（reindex）、外键与类型操作。
+- 编辑器上下文栏中选中的模式用于解析未限定的名称：在每次携带该模式的查询之前，它会被放在会话 `search_path` 的最前面，位于会话原有路径之前，与 MySQL 的 `USE` 类似。它会保留在共享会话上，因此同一连接上未选择模式的请求会按最近一次选中的模式解析，但在被回滚的事务中做出的选择会随该事务一起撤销。会话原有路径在打开连接时读取。如果无法选择该模式（例如在已中止的事务中），多语句脚本会直接失败而不执行，而 `ROLLBACK` 这样的单条语句仍会执行。脚本自身执行的 `SET search_path` 会一直生效，直到下一次携带所选模式的查询。
 - 多语句脚本（若干以 `;` 分隔的语句）通过简单查询协议作为一个批次执行，每个语句返回一个结果集。
 - 查询引发的服务器通知和警告（例如单独的 `COMMIT` 产生的 `WARNING: there is no transaction in progress`，或 `RAISE NOTICE`）会随其结果一并返回；批次会把它们全部附加到主结果上，失败的查询会丢弃它们。每个查询保留前 100 条通知，并附加一条说明其余数量的通知。
 - 数据传输引擎：原生的多行 `INSERT` 批量装载（`BULK_INSERT`）、依据源表列生成的驱动程序原生 `CREATE TABLE` DDL、`TRUNCATE TABLE` 支持，以及用于外键安全迁移的参照完整性开关（`SET session_replication_role`）。
@@ -34,6 +36,8 @@
 - 把客户端身份以 `application_name=dbflux/<version>` 上报给服务器，除非连接串本身已设置 `application_name` —— 此时保留用户提供的值。
 - 连接后探测写入权限：副本或只读事务模式无论授权如何都判定为只读；否则由已认证角色在可见基表上的 `INSERT`/`UPDATE`/`DELETE` 权限决定；空数据库或探测失败属于无结论，配置自身的变更策略保持不变。
 - 表视图（`TableViewFeatures`）：表的“列”视图显示来自 `pg_stats` 的规划器统计信息（空值比例、去重值估算、作为范围的直方图边界、最常见值及其占比），以及表的访问方法、分区表的分区键、统计信息的最后更新时间（最近一次 `ANALYZE` 或 autoanalyze，或 "never"）、估算行数和 `pg_table_size`。读取这些信息不会读取表中的行。“数据”视图增加列选择器，查询中只列出所选的列，在可编辑的表上会保留主键。参见[列与分区](../TABLE_VIEWS.md)。
+- 通过 schema diff 重命名列：`ALTER TABLE ... RENAME COLUMN ... TO ...`（`CodeGenerator::generate_rename_column`），归类为 `Admin`。
+- 通过 schema diff 变更约束：添加或删除主键、唯一约束和检查约束（`CodeGenerator::generate_add_primary_key`、`generate_drop_primary_key`、`generate_add_unique`、`generate_drop_unique`、`generate_add_check`、`generate_drop_check`），并与外键的添加和删除并列。被修改的外键或约束会以先 drop 再 add 的方式应用。删除主键使用内省得到的主索引名称；没有该名称时，变更会被拒绝并给出原因。检查表达式在进入语句之前会经过校验，唯一约束的底层索引只会作为约束上报一次。
 
 ### 实例指标
 
@@ -63,6 +67,7 @@
 
 ## 限制
 
+- RDS IAM 需要支持 AWS 的构建以及验证主机名的 TLS，仅支持直连或通过 AWS SSM 隧道连接。IAM 连接不发送客户端证书或密钥，不支持双向 TLS，且 IAM URI 不接受 `sslcert` 和 `sslkey`。
 - 带行数限制且返回行的单条语句会在达到上限时停止读取：它在驱动自行开启并提交的事务中运行，通过 portal 多获取一行，因此服务器在此停止生成行，且只有确实还有剩余行时结果才会被标记为已截断。语句在后续行中才会产生的错误不会被报告。带 `RETURNING` 的变更操作仍会完成所有效果。`CALL`、已打开事务中的语句以及带行数限制的批次只限制保留的数据，不限制服务器工作量、网络流量或执行时间。为检测已打开的事务，驱动会先运行 `SELECT transaction_timestamp() = statement_timestamp()`，该查询不会产生错误。
 - 实例指标和检查器不支持行数限制，请求会在分派前被拒绝。无限制批次保留原有行为。
 - 带行数限制的批次会在执行任何语句之前拒绝 `PREPARE TRANSACTION`，以及位于显式事务之外的语句之后的 `SAVEPOINT`、`RELEASE`、`ROLLBACK TO` 或带链的 `COMMIT`/`ROLLBACK`。PostgreSQL 会在其隐式事务块中拒绝这些语句，而驱动程序开启的事务会接受它们。

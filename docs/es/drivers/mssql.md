@@ -64,6 +64,21 @@ Driver de Microsoft SQL Server para DBFlux, construido sobre el cliente TDS
   tiberius). El campo Instance del formulario, la forma `host\instance` al
   estilo SSMS en modo URI, y el parámetro de query `?instance=` en la URI fijan
   todos el mismo `instance_name` en la configuración de tiberius.
+- Renombrado de columna mediante el schema diff: `EXEC sp_rename
+  N'[schema].[table].[column]', N'new_name', N'COLUMN'`
+  (`CodeGenerator::generate_rename_column`), clasificado como `Admin`. Cada
+  parte del nombre del objeto se entrecomilla con corchetes y los literales se
+  escapan.
+- Cambios de constraints mediante el schema diff: agregar o eliminar una clave
+  primaria, una constraint unique, una constraint check y una clave foránea
+  (`CodeGenerator::generate_add_primary_key`, `generate_drop_primary_key`,
+  `generate_add_unique`, `generate_drop_unique`, `generate_add_check`,
+  `generate_drop_check`, `generate_add_foreign_key`,
+  `generate_drop_foreign_key`). Una clave foránea o constraint modificada se
+  aplica como un drop seguido de un add. Eliminar una clave primaria usa el
+  nombre del índice primario introspeccionado; sin él, el cambio se rechaza con
+  un motivo. Una clave primaria nueva se crea sin nombre, por lo que SQL Server
+  le asigna uno.
 - Soporte de túnel SSH para conectar a través de bastion hosts (la búsqueda de
   instancia con nombre no está disponible a través de un túnel solo-TCP).
 - Cambio de base de datos por pestaña vía `USE [database]`; el estado de sesión
@@ -323,6 +338,7 @@ Requiere el permiso `VIEW SERVER STATE`.
 
 ## Limitaciones
 
+- La comprobación de solo lectura (perfiles de solo lectura y `read_query` de MCP) es un clasificador léxico de T-SQL, no un analizador. Un lote cuenta como lectura solo si es una única sentencia `SELECT` o `WITH` sin otra palabra de sentencia, cláusula `INTO` ni función con efectos fuera de comentarios, cadenas y nombres entrecomillados. No ve qué hace un procedimiento o función al que se llama y rechaza algún texto inofensivo, como una columna con nombre de palabra de sentencia. El rol de la base de datos sigue siendo el límite.
 - El certificado de CA del modo `required` se suma al almacén de confianza
   del sistema en lugar de reemplazarlo, así que un certificado que una CA
   pública emitió para el mismo hostname también se valida; tiberius no ofrece

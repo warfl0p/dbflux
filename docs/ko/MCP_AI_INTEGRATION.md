@@ -23,6 +23,8 @@ AI 클라이언트 (Claude Desktop / Cursor / 모든 MCP 클라이언트)
 
 MCP 서버와 DBFlux GUI 앱은 서로 독립적인 프로세스입니다. 두 프로세스는 `~/.local/share/dbflux/dbflux.db`에 있는 동일한 통합 SQLite 데이터베이스(프로필, 거버넌스, 감사, 기록, 세션)를 공유합니다. GUI에서 구성한 거버넌스(신뢰할 수 있는 클라이언트, 역할, 정책, 연결별 설정)는 서버가 시작 시점에 이 데이터베이스에서 읽습니다. `--config-dir` 플래그는 CLI 호환성을 위해 허용되지만 통합 데이터베이스의 위치를 바꾸지는 않으며, 거버넌스와 감사는 항상 `~/.local/share/dbflux/dbflux.db`에서 읽습니다.
 
+**신뢰 경계.** 승인, 정책, 신뢰할 수 있는 클라이언트는 무결성 보호 없이 로컬 `dbflux.db`에 저장됩니다. 셸이 있는 에이전트를 포함해 셸 또는 파일 접근 권한을 가진 채 사용자 계정으로 실행되는 모든 프로세스가 이를 직접 편집할 수 있으며, 예를 들어 `sqlite3`로 자신의 대기 중인 실행을 스스로 승인할 수 있습니다. 따라서 MCP 거버넌스는 MCP 표면으로 제한된 에이전트에 대해서만 경계가 됩니다. 에이전트에 MCP 접근 권한과 함께 데이터 디렉터리에 대한 셸 또는 파일 접근 권한을 모두 주지 마세요.
+
 ## 2. MCP 서버 실행
 
 ### 빌드
@@ -132,9 +134,11 @@ macOS의 `~/Library/Application Support/Claude/claude_desktop_config.json`에 �
 | 승인 | `wait_for_approval` | read | 폴링 없이, 호출한 클라이언트의 대기 중 실행이 결정되거나 `timeout_secs`(기본 60, 1~120)가 지날 때까지 기다립니다. `approved`, `rejected`(사유 포함), `expired`, `still_pending`, `not_found`를 반환하며, 다른 클라이언트의 요청은 찾을 수 없음으로 보고됩니다 |
 | 승인 | `approve_execution` | — | MCP로는 항상 거부됩니다. 사람이 DBFlux에서 승인합니다 |
 | 승인 | `reject_execution` | — | MCP로는 항상 거부됩니다. 사람이 DBFlux에서 거부합니다 |
-| 감사 | `query_audit_logs` | read | 감사 기록을 검색하고 필터링합니다 |
-| 감사 | `get_audit_entry` | read | ID로 단일 감사 로그 항목을 가져옵니다 |
-| 감사 | `export_audit_logs` | read | 감사 로그 항목을 CSV 또는 JSON으로 내려받습니다 |
+| 감사 | `query_audit_logs` | read | 호출한 클라이언트 자신의 감사 기록을 검색하고 필터링합니다 (기본 limit 100, 최대 1000) |
+| 감사 | `get_audit_entry` | read | ID로 호출한 클라이언트의 감사 로그 항목 하나를 가져옵니다. 다른 액터의 항목은 찾을 수 없음으로 보고됩니다 |
+| 감사 | `export_audit_logs` | read | 호출한 클라이언트의 감사 로그 항목을 CSV 또는 JSON으로 내려받습니다 (기본 limit 100, 최대 1000) |
+
+감사 도구는 호출한 클라이언트 자신의 이벤트만 볼 수 있습니다. `query_audit_logs`와 `export_audit_logs`는 액터 필터를 호출한 클라이언트의 id로 강제하며(`actor_id` 인수는 무시됩니다), `get_audit_entry`는 다른 액터가 기록한 항목을 찾을 수 없음으로 보고합니다. `limit`의 기본값은 100이며 조회와 내보내기 모두 최대 1000으로 제한됩니다.
 
 루트 섹션은 연결 루트에 표시되는, 드라이버가 선언한 객체 종류로, 사이드바가 사용하는 것과 같은 경계로 노출됩니다. `DriverCapabilities::ROOT_SECTIONS`를 알리지 않는 연결은 아무 섹션도 선언하지 않으며, 두 나열 도구는 빈 목록 대신 오류로 응답합니다. 섹션, 동작, 항목의 id는 연결의 선언에서 오므로, 선언에 없는 조합이나 섹션 나열이 보여 주지 않는 항목은 어떤 동작도 실행되기 전에 잘못된 매개변수로 거부됩니다. 항목이 나열되는지 확인하려면 목록을 읽어야 하므로, 이 확인은 해당 섹션의 항목을 나열할 권한이 이미 있는 클라이언트에 대해서만 정책 결정 전에 실행되며, 그 밖의 클라이언트는 승인된 호출 안에서 거부되므로 거부 결과로 그 차이를 알 수 없습니다. 이 확인은 최대 100페이지만 읽습니다. 찾은 항목은 목록 길이와 무관하게 확인된 것으로 처리되고, 찾지 못한 채 읽지 않은 페이지가 남아 있을 때만 항목을 확인할 수 없었고 어떤 동작도 실행되지 않았다는 오류로 거부됩니다. 그런 항목을 없다고 보고하지는 않습니다. 동작의 분류는 그 동작을 선언한 드라이버의 것이므로 `run_root_section_action`은 고정된 분류를 갖지 않습니다. 정책 엔진, 승인 흐름, 감사 행은 모두 드라이버가 선언한 분류를 보며, 읽기 전용 프로필에서 `read`보다 높은 동작은 `connection_read_only`로 거부됩니다. 기본 제공 정책에 이 세 도구가 포함되어 있으므로, 읽기 전용 역할은 섹션을 나열하고 읽기로 선언된 동작만 실행할 수 있습니다.
 
@@ -184,6 +188,8 @@ macOS의 `~/Library/Application Support/Claude/claude_desktop_config.json`에 �
 
 승인 하나는 호출 하나를 실행합니다. 호출을 다시 반복하면 새 요청이 큐에 들어가며, 인수를 바꿔도 마찬가지입니다. 거부된 호출은 절대 실행되지 않습니다. 승인은 호출이 큐에 들어간 지 24시간 후에 만료됩니다.
 
+승인 큐는 액터별로 상한이 있습니다. 이미 대기 중이며 만료되지 않은 호출과 동일한(같은 액터, 연결, 도구, 인수) 호출을 요청하면 새 항목을 만들지 않고 그 대기 항목을 반환합니다. 한 액터는 대기 중이며 만료되지 않은 승인을 최대 20개까지 가질 수 있으며, 서로 다른 21번째 요청은 오류와 함께 거부되며, 오류 메시지는 액터별 대기 승인 한도 20개에 도달했으며 기존 항목을 처리하거나 만료를 기다리라고 안내합니다. 정책 Ask 경로에서는 거부가 outcome이 `failure`인 `mcp_authorize` 이벤트로 감사됩니다. 한도에 도달한 명시적 `request_execution` 호출은 outcome이 `failure`인 `mcp_tool_execute_failed` 이벤트로 감사됩니다. 만료된 항목은 한도에 포함되지 않습니다. 상한과 중복 제거는 각 런타임이 공유된 `dbflux.db`를 기준으로 적용하며 런타임 간에는 원자적이지 않습니다. 두 런타임이 동시에 큐를 읽으면 둘 다 항목을 추가할 수 있으므로, 한 액터가 일시적으로 대기 중인 승인 20개를 초과하거나 중복 항목을 가질 수 있습니다.
+
 `wait_for_approval`은 `next_action`을 반환합니다: `approved`는 `repeat_identical_call`, `rejected`와 `expired`는 `do_not_retry`, `still_pending`은 `call_wait_for_approval_again`입니다. `get_pending_execution`도 찾을 수 없음 대신 같은 실제 상태(`approved`, `rejected`, `expired`)를 보고하지만, 에이전트는 폴링보다 `wait_for_approval`을 사용해야 합니다.
 
 백그라운드 명령을 실행할 수 있는 에이전트는 `wait_for_approval`을 호출하는 대신 큐를 감시할 수 있습니다. `approval_required` 결과에는 바로 실행할 수 있는 `<dbflux> mcp approvals watch --pending-id <id>`인 `watch_command`가 들어 있습니다. 같은 `dbflux.db`를 약 1초마다 읽고, JSON 한 줄 `{"event": "approved" | "rejected" | "expired" | "not_found", "pending_id": ..., "tool_id": ..., "actor_id": ..., "connection_id": ..., "reason": ...}`(`reason`은 사유가 있는 거부에만)을 정확히 한 번 출력하고 `0`으로 종료합니다. `not_found`는 `1`로 종료합니다. `--timeout <secs>`를 주면 제때 결정되지 않았을 때 `{"event": "still_pending", "pending_id": ...}`를 출력하고 `124`로 종료합니다. `--pending-id`가 없으면 이벤트(`pending`, `approved`, `rejected`, `expired`)마다 한 줄씩 `--timeout`(종료 코드 `0`)까지 또는 무기한 스트리밍하며, 시작 시점에 이미 대기 중인 요청도 포함합니다. `--client-id <id>`는 해당 액터의 요청만 남깁니다. 스트림 모드는 이미 `pending`으로 알린 요청의 결정만 보고합니다. 한 번의 폴링(약 1초) 안에 생성되고 결정된 요청은 아무 줄도 출력하지 않으므로, 특정 요청을 따라가려면 `--pending-id`를 사용하세요. 모든 줄은 즉시 flush됩니다. `dbflux.db`를 열 수 없으면 명령은 stderr에 오류를 쓰고 0이 아닌 코드로 종료합니다. `dbflux mcp approvals watch --help`에 이벤트와 종료 코드가 나열됩니다.
@@ -207,6 +213,8 @@ MCP 클라이언트는 절대 승인하거나 거부할 수 없습니다: `appro
 
 SQL Server, Turso, 외부 IPC 드라이버, DynamoDB, CloudWatch, InfluxDB는 읽기 전용을 강제할 수 없으며, Redis Cluster 연결과 `COMMAND INFO`에 응답하지 못하는 Redis 서버도 마찬가지입니다. 이러한 연결과, 세션에 이미 열린 트랜잭션이 있는 모든 연결에서는 스크립트가 `write`로 통제됩니다: 정책의 `write` 결정(Allow, Ask 또는 Deny)이 적용되고, 감사에는 `write`가 기록됩니다.
 
+SQL Server와 InfluxDB에서는 텍스트를 어휘적으로 읽어 등급을 정하며, 판단할 수 없으면 거부하는 방식(fail closed)입니다. SQL Server에서 배치는 주석, 문자열, 따옴표 이름 밖에 다른 문 키워드, `INTO` 절, 부작용이 있는 함수가 없는 단일 `SELECT` 또는 `WITH` 문일 때만 `read`입니다. T-SQL은 문 사이에 `;`가 필요 없고 알 수 없는 첫 단어가 실패해도 배치의 나머지를 실행하기 때문입니다. `EXPLAIN`, `DESC`, `DESCRIBE`, `SHOW`는 T-SQL이 아니므로 `read`보다 높은 등급이 됩니다. InfluxDB에서는 `SELECT ... INTO`, `;` 뒤의 쓰기 또는 파괴적 문(이후의 읽기는 계속 읽기이며, 가장 위험한 문이 결정), 어떤 표기든 Flux `to()`, `host:` 인수, 순수 패키지 목록 밖의 Flux import가 `read`보다 높은 등급이 됩니다. 이 검사는 파서가 아니므로 호출되는 프로시저가 무엇을 하는지는 볼 수 없고, 문 키워드와 같은 이름의 열처럼 무해한 텍스트도 거부합니다. 데이터베이스 역할이 여전히 경계입니다.
+
 데이터베이스는 세션 안의 데이터 수정을 막지만, PostgreSQL과 MySQL의 읽기 전용 트랜잭션에서도 변경할 수 있는 임시 테이블은 예외이며, 외부 효과가 있는 함수는 막지 않습니다. 예를 들어 PostgreSQL의 `dblink_exec`, `COPY ... TO PROGRAM`, `lo_export`, `pg_terminate_backend`, advisory lock, 그리고 MySQL의 `GET_LOCK`과 사용자 정의 함수가 그렇습니다. 읽기 전용 MCP 클라이언트의 경우 최소 권한 데이터베이스 자격 증명이 여전히 실제 경계입니다.
 
 편집기의 자동 새로고침도 같은 강제를 사용합니다. 드라이버가 읽기 전용을 강제할 수 없는 연결에서는 자동 새로고침이 Manual로 돌아갑니다.
@@ -226,6 +234,28 @@ SQL Server, Turso, 외부 IPC 드라이버, DynamoDB, CloudWatch, InfluxDB는 �
 위에서 설명했듯이 `execute_script`는 읽기 전용을 강제할 수 없는 드라이버에서 읽기 스크립트를 `write`로 다루므로, 그런 드라이버의 읽기 전용 연결에서는 이것도 거부됩니다. `select_data`, `count_records` 등 읽기 도구는 그대로 실행됩니다.
 
 MCP 서버는 호출할 때마다 `dbflux.db`에서 이 설정을 읽으므로, GUI에서 바꾼 내용은 서버를 다시 시작하지 않아도 다음 호출부터 적용됩니다. 서버가 파일을 읽지 못하면 그 연결을 읽기 전용으로 취급합니다.
+
+### 환경 안전 규칙
+
+연결의 환경은 안전 규칙을 가질 수 있고, 연결은 더 엄격한 자체 규칙을 추가할 수 있습니다
+([환경과 안전 규칙](ENVIRONMENTS.md) 참고). 서버는 호출할 때마다 읽기 전용 검사 직후,
+정책보다 먼저 이를 확인합니다. 읽기와 메타데이터 호출은 영향을 받지 않습니다.
+`read` 클래스보다 높은 호출은 다음과 같이 처리됩니다.
+
+| 규칙 | 호출 결과 |
+|------|-----------|
+| **읽기 전용**, 또는 `destructive`, `admin`, `admin_destructive` 호출에 대한 **파괴적 작업 차단** | 오류 코드 `environment_rule_refused`로 거부됩니다. |
+| **입력 확인 필요** | 오류 코드 `environment_requires_typed_confirmation`으로 거부됩니다. MCP 클라이언트는 확인을 입력할 수 없습니다. |
+| **승인 필요** | 정책이 호출을 허용하더라도 위의 승인 흐름으로 강제됩니다. 사람이 승인하고 에이전트가 같은 호출을 반복해야만 실행됩니다. |
+| **경고만** | 허용됩니다. 경고는 감사 이벤트에 기록됩니다. |
+
+환경 규칙은 역할이나 정책을 완화하지 않습니다. 정책이 거부한 호출은 계속 거부됩니다.
+거부될 때마다 결과가 `failure`인 `mcp_authorize` 감사 이벤트가 기록되며, 강제된 승인과 경고는
+`details_json`에 환경과 함께 `environment_decision`(`require_approval` 또는 `warn`)을
+기록합니다. **읽기 전용**과 마찬가지로 규칙은 호출할 때마다 `dbflux.db`에서 읽으므로 변경은
+다음 호출부터 적용됩니다. 승인은 정확히 그 호출과 인수에만 적용됩니다. 승인은 `dbflux.db`에
+저장되어 재시작 후에도 유지되며, 호출이 대기열에 들어간 지 24시간이 지나면 만료됩니다.
+`dbflux.db`를 열 수 없으면 대기열이 메모리로 대체되어 프로세스가 닫힐 때 승인이 손실됩니다.
 
 ### 도구 호출 취소
 
@@ -428,6 +458,11 @@ AI 클라이언트를 MCP 서버에 연결하기 전에:
 
 - 연결 프로필의 **읽기 전용**이 켜져 있습니다(연결 관리자 → 메인 탭 → 안전). 정책과 관계없이 그 연결에서는 `metadata`와 `read` 호출만 실행됩니다.
 - 쓰기를 다시 허용하려면 설정을 끄세요. 다음 호출부터 변경 내용이 적용됩니다.
+
+### 환경 규칙에 의해 요청이 거부됨
+
+- 오류 코드는 `environment_rule_refused` 또는 `environment_requires_typed_confirmation`입니다. 연결의 환경(또는 연결 자체의 안전 규칙)이 **읽기 전용**이거나, 파괴적 작업을 차단하거나, 입력 확인을 요구합니다.
+- **설정 → 환경** 또는 연결 관리자에서 규칙을 바꾸세요. 다음 호출부터 변경 내용이 적용됩니다. 위의 환경 안전 규칙을 참고하세요.
 
 ### 정책에 의해 거부됨
 

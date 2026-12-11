@@ -54,7 +54,7 @@ pub(crate) struct QueryCompletionProvider {
     /// Where the snippets of the editor's language are offered and recorded;
     /// `None` for editors that do not expand snippets.
     snippets: Option<SnippetOffers>,
-    snippet_warnings: SnippetWarnings,
+    snippet_warnings: Rc<SnippetWarnings>,
 }
 
 impl QueryCompletionProvider {
@@ -79,7 +79,7 @@ impl QueryCompletionProvider {
             completion_query_generation,
             catalog_names,
             snippets: None,
-            snippet_warnings: SnippetWarnings::default(),
+            snippet_warnings: Rc::default(),
         }
     }
 
@@ -452,8 +452,7 @@ impl QueryCompletionProvider {
 
         self.prefetch_database_schema(connection_id, cx);
 
-        let statement_range =
-            dbflux_core::QueryLanguage::Sql.statement_bounds_at(source, cursor, false);
+        let statement_range = dbflux_core::QueryLanguage::Sql.statement_bounds_at(source, cursor);
         let referenced = dbflux_core::extract_referenced_tables(&source[statement_range]);
         if referenced.is_empty() {
             return;
@@ -2240,8 +2239,7 @@ fn resolve_qualifier(
         }
     }
 
-    let statement_range =
-        dbflux_core::QueryLanguage::Sql.statement_bounds_at(source, cursor, false);
+    let statement_range = dbflux_core::QueryLanguage::Sql.statement_bounds_at(source, cursor);
     let aliases = extract_sql_aliases(&source[statement_range]);
     aliases.get(&normalized).cloned().unwrap_or(normalized)
 }
@@ -2354,8 +2352,7 @@ fn columns_from_referenced_tables<'a>(
     source: &str,
     cursor: usize,
 ) -> Vec<&'a str> {
-    let statement_range =
-        dbflux_core::QueryLanguage::Sql.statement_bounds_at(source, cursor, false);
+    let statement_range = dbflux_core::QueryLanguage::Sql.statement_bounds_at(source, cursor);
     let mut columns = Vec::new();
 
     for table_ref in dbflux_core::extract_referenced_tables(&source[statement_range]) {
@@ -2458,10 +2455,11 @@ fn append_table_aliases(
         return;
     }
 
-    let statement = &source[dbflux_core::QueryLanguage::Sql.statement_bounds_at(
+    let statement = &source[dbflux_core::QueryLanguage::Sql.statement_bounds_at_with(
         source,
         cursor,
-        settings.blank_line_delimits_statements,
+        dbflux_core::SqlSplitOptions::default()
+            .blank_line_delimits(settings.blank_line_delimits_statements),
     )];
     let mut taken = HashSet::new();
     for (alias, table) in extract_sql_aliases(statement) {

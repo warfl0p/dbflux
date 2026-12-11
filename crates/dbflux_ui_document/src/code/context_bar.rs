@@ -1,11 +1,13 @@
 use super::*;
 use crate::result_view::ResultViewMode;
-use dbflux_components::controls::{Button, DropdownEnvironment};
+use dbflux_components::controls::{BadgeLabel, Button};
 use dbflux_components::icons::DriverIconTone;
-use dbflux_components::primitives::{FocusShape, Icon, Text, focus_ring};
+use dbflux_components::primitives::{
+    FocusShape, Icon, Text, environment_definition_tag_text, environment_tone_badge, focus_ring,
+};
 use dbflux_components::tokens::{ChamferCut, EditorMetrics, Fields};
 use dbflux_components::typography::AppFonts;
-use dbflux_core::ConnectionEnvironment;
+use dbflux_core::{ConnectionEnvironment, EnvironmentDefinition, EnvironmentRef};
 use dbflux_ui_base::AsyncUpdateResultExt;
 use dbflux_ui_base::keymap::{RunCommand, shortcut_label};
 use dbflux_ui_base::user_error::{ErrorKind, UserFacingError, report_error};
@@ -146,6 +148,15 @@ fn resolve_effective_language(
         LanguageBinding::FollowsConnection => {
             connection.cloned().unwrap_or_else(|| document.clone())
         }
+    }
+}
+
+/// The tag the connection selector draws for an environment: its short label
+/// or custom name, in the environment's tone.
+fn environment_badge(definition: &EnvironmentDefinition) -> BadgeLabel {
+    BadgeLabel {
+        label: environment_definition_tag_text(definition).into(),
+        tone: environment_tone_badge(definition.tone),
     }
 }
 
@@ -696,7 +707,7 @@ impl CodeDocument {
         self.source.connection_dropdown.update(cx, |dd, cx| {
             dd.set_items(connection_items, cx);
             dd.set_selected_index(selected_connection_index, cx);
-            dd.set_label_environment(environment, cx);
+            dd.set_label_badge(environment.as_ref().map(environment_badge), cx);
         });
 
         if has_selected_connection {
@@ -879,7 +890,7 @@ impl CodeDocument {
 
     // === Event handlers for context changes ===
 
-    fn on_connection_changed(
+    pub(super) fn on_connection_changed(
         &mut self,
         item: &DropdownItem,
         window: &mut Window,
@@ -889,6 +900,13 @@ impl CodeDocument {
             log::warn!("Invalid connection id in dropdown: {}", item.value.as_ref());
             return;
         };
+
+        // A confirmation was asked for the connection that was selected, and
+        // its typed name is that connection's: it never carries over.
+        if self.pending.dangerous_query.take().is_some() {
+            self.dangerous_query_focus.restore(cx);
+        }
+        self.execution.typed_confirmation = None;
 
         self.invalidate_execution_session(cx);
         self.source.exec_ctx.connection_id = Some(new_conn_id);
@@ -1512,9 +1530,15 @@ impl CodeDocument {
     }
 
     /// The open connection's environment, shown as an EnvTag in the
-    /// connection selector. `None` while no connection is open.
-    pub(super) fn connection_environment(&self, cx: &App) -> Option<ConnectionEnvironment> {
-        self.connected_profile(cx)?.environment()
+    /// connection selector (built-in or custom). `None` while no connection
+    /// is open or when it has no environment.
+    pub(super) fn connection_environment(&self, cx: &App) -> Option<EnvironmentDefinition> {
+        let profile_id = self.connected_profile(cx)?.id;
+
+        dbflux_ui_base::environment_gate::environment_definition(
+            self.app_state.read(cx),
+            profile_id,
+        )
     }
 
     /// The script file readout at the end of the context bar: "Saved" or

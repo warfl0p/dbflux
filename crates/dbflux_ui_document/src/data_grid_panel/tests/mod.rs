@@ -680,6 +680,7 @@ use dbflux_components::components::data_table::selection::CellCoord;
 mod builder_binding;
 mod builder_draft_and_fk;
 mod builder_mutations;
+mod builder_saved_queries;
 #[cfg(feature = "telemetry")]
 mod builder_usage;
 mod bulk_delete_outcome;
@@ -689,6 +690,7 @@ mod column_header_menu;
 mod copy_as_markdown;
 mod copy_selection;
 mod edit_guard;
+mod environment_gate;
 mod explain_entry;
 mod export_all;
 mod expressions;

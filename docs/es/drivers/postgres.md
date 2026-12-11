@@ -11,6 +11,7 @@ Base de datos relacional open-source avanzada.
 
 ## Funcionalidades
 
+- Autenticación IAM de Amazon RDS con tokens generados por el SDK de AWS para cada conexión.
 - Driver relacional de PostgreSQL con ejecución de queries SQL y descubrimiento
   de schema.
 - Consola nativa (`NATIVE_CONSOLE`): las tablas acoplan una consola, y el menú
@@ -44,6 +45,7 @@ Base de datos relacional open-source avanzada.
   función volátil que inserta, salvo en tablas `TEMPORARY`, que una transacción de solo lectura todavía permite (la transacción se revierte después).
 - Incluye generación de SQL/código específica de PostgreSQL para CRUD, índices,
   reindex, foreign keys, y operaciones de tipos.
+- El esquema elegido en la barra de contexto del editor resuelve los nombres sin calificar: antes de cada consulta que lo lleva se coloca primero en el `search_path` de la sesión, delante de la ruta original de la sesión, como `USE` en MySQL. Permanece en la sesión compartida, así que las solicitudes de la misma conexión que no eligen esquema se resuelven contra el último elegido, salvo que una elección hecha dentro de una transacción que se revierte se deshace con ella. La ruta original de la sesión se lee al abrir la conexión. Si el esquema no se puede elegir (por ejemplo dentro de una transacción abortada), un script de varias sentencias falla sin ejecutarse, mientras que una sola sentencia como `ROLLBACK` se ejecuta igual. Un `SET search_path` del propio script se aplica hasta la siguiente consulta con un esquema elegido.
 - Los scripts multi-sentencia (varias sentencias separadas por `;`) se ejecutan
   como un lote vía el simple query protocol, devolviendo un result set por
   sentencia.
@@ -94,6 +96,19 @@ Base de datos relacional open-source avanzada.
   un selector de columnas que nombra en la query solo las columnas elegidas y
   mantiene la clave primaria en una tabla editable. Ver [Columnas y
   particiones](../TABLE_VIEWS.md).
+- Renombrado de columna mediante el schema diff: `ALTER TABLE ... RENAME COLUMN
+  ... TO ...` (`CodeGenerator::generate_rename_column`), clasificado como
+  `Admin`.
+- Cambios de constraints mediante el schema diff: agregar o eliminar una clave
+  primaria, una constraint unique o una constraint check
+  (`CodeGenerator::generate_add_primary_key`, `generate_drop_primary_key`,
+  `generate_add_unique`, `generate_drop_unique`, `generate_add_check`,
+  `generate_drop_check`), junto con el alta y la baja de claves foráneas. Una
+  clave foránea o constraint modificada se aplica como un drop seguido de un
+  add. Eliminar una clave primaria usa el nombre del índice primario
+  introspeccionado; sin él, el cambio se rechaza con un motivo. Las expresiones
+  check se validan antes de llegar al statement, y el índice de respaldo de una
+  constraint unique se reporta una sola vez, como la constraint.
 
 ### Instance Metrics
 
@@ -128,6 +143,7 @@ Expone snapshots tabulares del estado del servidor en ejecución:
 
 ## Limitaciones
 
+- RDS IAM requiere una compilación con soporte de AWS y TLS con verificación del nombre de host. Admite acceso directo o mediante un túnel AWS SSM. Las conexiones IAM no envían certificado ni clave de cliente. No admiten TLS mutuo y sus URI rechazan `sslcert` y `sslkey`.
 - Una sentencia única con límite de filas que devuelve filas deja de leer al alcanzar el límite: se ejecuta en una transacción que el driver abre y confirma, y obtiene una fila más que el límite mediante un portal, así que el servidor deja de producir filas ahí y el resultado se marca como truncado solo cuando quedan filas. No se informa un error que la sentencia produciría en una fila posterior. Las mutaciones con `RETURNING` completan todos sus efectos. `CALL`, las sentencias dentro de una transacción abierta y los lotes con límite restringen solo la retención, no el trabajo del servidor, el tráfico ni el tiempo. Para detectar una transacción abierta, el driver ejecuta primero `SELECT transaction_timestamp() = statement_timestamp()`, que no produce ningún error.
 - Los límites de filas en métricas e inspectores de instancia se rechazan antes del despacho. Los lotes sin límite conservan su comportamiento previo.
 - Un lote con límite de filas rechaza, antes de ejecutar cualquier sentencia, `PREPARE TRANSACTION`, y un `SAVEPOINT`, `RELEASE`, `ROLLBACK TO` o `COMMIT`/`ROLLBACK` encadenado que sigue a sentencias fuera de una transacción explícita. PostgreSQL los rechaza dentro de su bloque de transacción implícito, mientras que la transacción que abre el driver los aceptaría.

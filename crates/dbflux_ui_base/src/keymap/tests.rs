@@ -763,6 +763,42 @@ fn schema_viz_layer_keeps_the_diagram_keys() {
             Command::OpenContextMenu,
         ),
         (KeyChord::new("escape", Modifiers::none()), Command::Cancel),
+        (
+            KeyChord::new("e", Modifiers::none()),
+            Command::SchemaToggleEdit,
+        ),
+        (
+            KeyChord::new("n", Modifiers::none()),
+            Command::SchemaAddTable,
+        ),
+        (
+            KeyChord::new("a", Modifiers::none()),
+            Command::SchemaAddColumn,
+        ),
+        (
+            KeyChord::new("f", Modifiers::none()),
+            Command::SchemaForeignKey,
+        ),
+        (
+            KeyChord::new("d", Modifiers::shift()),
+            Command::SchemaDiscardChanges,
+        ),
+        (KeyChord::new("z", Modifiers::ctrl()), Command::Undo),
+        (KeyChord::new("enter", Modifiers::none()), Command::Execute),
+        // Opens the Review panel and, with it open, applies; G switches how
+        // the panel groups its rows.
+        (
+            KeyChord::new("enter", Modifiers::ctrl()),
+            Command::SchemaReviewChanges,
+        ),
+        (
+            KeyChord::new("g", Modifiers::none()),
+            Command::SchemaReviewGroupBy,
+        ),
+        (
+            KeyChord::new("/", Modifiers::none()),
+            Command::SchemaFindTable,
+        ),
     ];
 
     let directions = [
@@ -2594,6 +2630,68 @@ fn builder_rail_keys_drive_the_rail_and_leave_its_fields_their_letters() {
     }
 }
 
+/// The schema designer's table inspector: J / K move between rows, Tab
+/// between cells, Enter edits, Space toggles, A / C add a column or a
+/// constraint, D or Delete drops the row and U reverts it. A text field or a
+/// dropdown inside the inspector keeps its letters; Escape still reaches the
+/// inspector from a field to end the edit.
+#[test]
+fn schema_inspector_keys_drive_its_rows_and_leave_its_fields_their_letters() {
+    let keymap = native_keymap();
+    let root = root_key_context(WORKSPACE_KEY_CONTEXT, ContextId::SchemaInspector, &[]);
+    let rail = element_stack(root.clone(), &[]);
+    let field = element_stack(root.clone(), &["Input"]);
+    let dropdown = element_stack(root, &["Dropdown"]);
+
+    for (keys, command) in [
+        ("j", Command::SelectNext),
+        ("down", Command::SelectNext),
+        ("k", Command::SelectPrev),
+        ("up", Command::SelectPrev),
+        ("tab", Command::ColumnRight),
+        ("shift-tab", Command::ColumnLeft),
+        ("enter", Command::Execute),
+        ("space", Command::ExpandCollapse),
+        ("a", Command::SchemaAddColumn),
+        ("c", Command::SchemaAddConstraint),
+        ("r", Command::SchemaRenameTable),
+        ("d", Command::Delete),
+        ("delete", Command::Delete),
+        ("u", Command::SchemaRevertRow),
+        ("escape", Command::Cancel),
+        ("ctrl-h", Command::FocusLeft),
+        ("ctrl-enter", Command::SchemaReviewChanges),
+    ] {
+        let action = top_action(&keymap, keys, &rail)
+            .unwrap_or_else(|| panic!("`{keys}` bound in the schema inspector"));
+        assert!(
+            runs_command(action.as_ref(), command),
+            "`{keys}` must run {command:?} in the schema inspector"
+        );
+    }
+
+    for keys in ["j", "a", "c", "r", "d", "u", "space"] {
+        let in_field = top_action(&keymap, keys, &field);
+        assert!(
+            in_field
+                .as_ref()
+                .is_none_or(|action| !action.as_any().is::<RunCommand>()),
+            "`{keys}` is typed text in a schema inspector field"
+        );
+        let in_dropdown = top_action(&keymap, keys, &dropdown);
+        assert!(
+            in_dropdown.as_ref().is_none_or(|action| {
+                !runs_command(action.as_ref(), Command::SchemaAddColumn)
+                    && !runs_command(action.as_ref(), Command::SchemaAddConstraint)
+                    && !runs_command(action.as_ref(), Command::SchemaRevertRow)
+                    && !runs_command(action.as_ref(), Command::Delete)
+                    && !runs_command(action.as_ref(), Command::ColumnRight)
+            }),
+            "`{keys}` does not act on the inspector row from a focused dropdown"
+        );
+    }
+}
+
 /// A chart document moves its highlighted point with H and L, the series
 /// with J and K, switches the chart kind with Alt+H / Alt+L and the time
 /// range with [ and ], and lists its toolbar on M. A focused dropdown in the
@@ -3476,4 +3574,28 @@ fn the_expression_toggle_stays_active_inside_the_cell_input() {
         Some(Command::ResultsToggleExpression)
     );
     assert_eq!(layer.predicate_for(&keys), "DataTable");
+}
+
+/// A surface that caches what it read from the keymap compares this number to
+/// know the keymap changed under it: every applied change moves it, and
+/// re-applying nothing new (an unchanged leader) does not.
+#[gpui::test]
+fn the_keymap_revision_moves_when_the_keymap_changes(cx: &mut gpui::TestAppContext) {
+    let _keymap_state = keymap_state_test_guard();
+    cx.update(init_keymap);
+
+    let start = keymap_revision();
+
+    cx.update(|cx| set_vim_leader(default_vim_leader(), cx));
+    assert_eq!(keymap_revision(), start, "an unchanged leader is no change");
+
+    cx.update(|cx| apply_keymap_overrides(KeymapOverrides::new(), cx));
+    let after_overrides = keymap_revision();
+    assert_ne!(after_overrides, start, "applying overrides is a change");
+
+    cx.update(|cx| set_vim_leader(KeyChord::new(",", Modifiers::none()), cx));
+    let after_leader = keymap_revision();
+    assert_ne!(after_leader, after_overrides, "a new leader is a change");
+
+    cx.update(|cx| set_vim_leader(default_vim_leader(), cx));
 }

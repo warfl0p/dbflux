@@ -13,6 +13,7 @@ lateral. La ventana está organizada en secciones a lo largo del lado izquierdo.
 | [Apariencia](#apariencia) | Theme, densidad, idioma, fuentes, el color de acento y los colores de sintaxis del editor. |
 | [Actualizaciones y privacidad](#actualizaciones-y-privacidad) | Comprobaciones de actualizaciones, el changelog y los niveles de telemetría opcionales. |
 | [Audit](#audit)                                     | Qué captura el audit log y cuánto tiempo se conserva.                        |
+| [Entornos](#entornos) | Nombres y tonos de los entornos, y la regla de seguridad de cada uno. |
 | [Keybindings](#keybindings)                         | Explora y cambia el keymap.                                                  |
 | [Snippets](#snippets) | Plantillas que se insertan en el editor de queries por prefijo o desde el selector. |
 | [Auth Profiles](#auth-profiles-proxies-ssh-tunnels) | Perfiles AWS SSO / shared-credentials.                                       |
@@ -188,6 +189,7 @@ Theme, color de acento, densidad, idioma, fuentes y barras de desplazamiento. Gu
 | **Fuente de la tabla de datos** | Igual que el editor o cualquier fuente instalada | Igual que el editor |
 | **Tamaño de fuente de la tabla de datos** | De 8 a 32 px, admite decimales | 12.5 |
 | **Show scrollbars** | While scrolling, On hover, Always | While scrolling |
+| **Reducir movimiento** | Activado, Desactivado | Desactivado |
 
 **Color de acento** controla los botones primarios, las casillas marcadas, la
 barra de progreso, el cursor de texto, la selección, el anillo de foco y las
@@ -456,6 +458,17 @@ con el filtro de contexto. Un contexto que hereda de otro (el Editor hereda de
 Global) también lista los bindings heredados que no sombrea. El keymap por
 defecto completo está documentado en [Referencia de teclado](KEYBOARD.md).
 
+**Indicaciones de teclas.** El grupo Indicaciones de teclas, arriba de la
+página, configura el popup which-key que lista las teclas que pueden venir a
+continuación mientras una secuencia está pendiente. **Mostrar indicaciones de
+teclas** lo enciende y apaga, **Estilo** elige la isla centrada, la barra de
+ancho completo sobre la barra de estado o la lista de una columna en la
+esquina, **Retardo** fija cuánto espera antes de mostrarse (en milisegundos),
+**Orden** mantiene el orden del mapa de teclas u ordena las entradas
+alfabéticamente, y **Mostrar con** lo limita a la tecla líder o lo muestra
+para cada secuencia pendiente, como `d d` e `y y` en la cuadrícula de
+resultados. Cada cambio se aplica y se guarda al instante.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/settings/keybindings-dark.webp">
   <img src="../images/settings/keybindings-light.webp" alt="La sección Keybindings de la ventana de Settings, con los atajos globales y un lápiz para cambiar cada uno">
@@ -580,6 +593,27 @@ ${1:table*). No se guarda nada hasta que todos los campos son válidos.
 
 Los seis snippets de SQL integrados son filas normales: edítalos o bórralos como
 los tuyos. Un snippet integrado que borras sigue borrado.
+
+---
+
+## Entornos
+
+**Settings → Entornos** nombra dónde se ejecutan las conexiones y decide qué hace
+DBFlux antes de que un cambio las alcance. La página lista los entornos
+**Integrados** (Desarrollo, Staging, Producción) y los **Personalizados**, cada
+uno con una **Etiqueta**, un **Nombre**, un **Tono** y una **Regla de seguridad**.
+
+| Control | Qué hace |
+|---------|----------|
+| **Regla de seguridad** | **Sin regla** (el valor por defecto de todos los entornos, Producción incluido), **Solo advertir**, **Exigir confirmación escrita**, **Exigir aprobación**, **Bloquear operaciones destructivas** o **Solo lectura**. Se aplica a todas las conexiones del entorno. |
+| **Tono** | **Neutro**, **Info**, **Éxito**, **Advertencia** o **Peligro**: el color de la etiqueta. Los tonos salen de la paleta de la app. |
+| **Añadir entorno** | Crea un entorno personalizado con un **Nombre**, un **Tono** y una **Regla de seguridad**. Un nombre que ya existe se rechaza. |
+| **Eliminar entorno** | Elimina un entorno personalizado. Se rechaza mientras haya conexiones que lo usen: muévelas antes a otro entorno. Los entornos integrados no se pueden renombrar ni eliminar. |
+
+Una conexión puede añadir una regla propia más estricta en el Connection Manager.
+Qué hace cada regla y dónde se aplica está en
+[Entornos y reglas de seguridad](ENVIRONMENTS.md). Los ajustes de queries
+peligrosas de la sección Ejecución segura son independientes y siguen vigentes.
 
 ---
 
@@ -746,6 +780,7 @@ tope de 4 MiB por hook.
 - [Referencia de teclado](KEYBOARD.md) — el keymap por defecto completo.
 - [Connecting → Advanced Setup](CONNECTIONS.md) — SSH, proxy, auth, fuentes de
   valores.
+- [Entornos y reglas de seguridad](ENVIRONMENTS.md) — qué hace cada regla de seguridad.
 - [Data & Privacy](PRIVACY.md#tus-datos-en-este-equipo) — dónde se almacenan los settings y
   secrets.
 - [Lua Scripting](LUA.md) — el runtime de Lua embebido para hooks.

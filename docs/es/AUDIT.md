@@ -48,6 +48,17 @@ con estos campos:
 | `session_id`     | `Option<String>` | ID de correlación de sesión                                     |
 | `correlation_id` | `Option<String>` | ID de correlación entre componentes                             |
 
+### Entorno en `details_json`
+
+Los eventos sobre una conexión o una query registran el entorno de la conexión en
+`details_json`: `environment` (`development`, `staging`, `production` o
+`custom:<id>`) y `environment_name`. Cuando una regla de seguridad del entorno o
+la propia regla de la conexión cambió lo ocurrido, el evento incluye además
+`environment_rule` (por ejemplo `read_only`) y `environment_decision` (`warn`,
+`confirm_typed`, `require_approval` o `refuse`). Una conexión sin entorno y sin
+regla aplicada no añade nada. Ver
+[Entornos y reglas de seguridad](ENVIRONMENTS.md#audit).
+
 ### Categorías de eventos
 
 | Categoría       | String           | Qué captura                                                                                                        |
@@ -89,6 +100,17 @@ La validación la aplica `AuditService::validate_event()` antes de almacenar:
 | `ObjectStorage`        | `connection_id`, `object_type`, `object_id`                             |
 | `SecretStore`          | `connection_id`, `object_type` (id del almacén), `object_id` (nombre del secreto) |
 | `Governance`, `System` | Sin campos adicionales                                                  |
+
+### Objetivo de la ejecución MCP
+
+Los eventos `mcp_tool_execute`, `mcp_tool_execute_failed`, `script_execute` y `script_execute_failed` de las tools siguientes registran en `details_json`, junto a `content_count`, sobre qué actuó la llamada. Los campos también están presentes en las ejecuciones fallidas.
+
+| Tool | Campos de `details_json` |
+|------|--------------------------|
+| `execute_script` | `path` (relativa a la raíz de scripts) y `content_sha256`, el SHA-256 del contenido exacto del script que se ejecutó |
+| `run_root_section_action` | `section_id`, `item_id` y `action_id` |
+
+`content_sha256` es el hash hexadecimal en minúsculas de 64 caracteres, sin modificar. La redacción de abajo exime exactamente ese valor bajo esa clave, así que sigue siendo legible; cualquier otra cadena hexadecimal larga se sigue redactando. El mismo hash forma parte de lo que una persona aprueba para `execute_script`: reescribir el script después de una aprobación convierte la siguiente llamada en una nueva ejecución pendiente.
 
 ## Privacidad y redacción
 

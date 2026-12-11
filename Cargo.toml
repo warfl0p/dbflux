@@ -2,6 +2,9 @@
 members = [
     "crates/dbflux",
     "crates/dbflux_app",
+    "crates/dbflux_cli",
+    "crates/dbflux_server",
+    "crates/dbflux_agent",
     "crates/dbflux_ui",
     "crates/dbflux_ui_base",
     "crates/dbflux_ui_document",
@@ -54,6 +57,7 @@ members = [
     "crates/dbflux_driver_s3",
     "crates/dbflux_driver_aws_secrets",
     "crates/dbflux_i18n",
+    "crates/dbflux_sync_protocol",
     # Upstream themixednuts/gpui-mcp crates for UI automation; see vendor/gpui-mcp/VENDOR.md.
     "vendor/gpui-mcp/crates/gpui-mcp",
     "vendor/gpui-mcp/crates/gpui-mcp-protocol",
@@ -88,6 +92,7 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 dbflux = { path = "crates/dbflux" }
+dbflux_cli = { path = "crates/dbflux_cli" }
 dbflux_core = { path = "crates/dbflux_core" }
 dbflux_telemetry = { path = "crates/dbflux_telemetry" }
 dbflux_lua = { path = "crates/dbflux_lua" }
@@ -119,6 +124,7 @@ dbflux_ssm = { path = "crates/dbflux_ssm" }
 dbflux_mcp = { path = "crates/dbflux_mcp" }
 dbflux_mcp_server = { path = "crates/dbflux_mcp_server" }
 dbflux_policy = { path = "crates/dbflux_policy" }
+dbflux_sync_protocol = { path = "crates/dbflux_sync_protocol" }
 dbflux_approval = { path = "crates/dbflux_approval" }
 dbflux_audit = { path = "crates/dbflux_audit" }
 dbflux_storage = { path = "crates/dbflux_storage" }
@@ -217,6 +223,7 @@ chardetng = "1"
 semver = "1"
 chrono = { version = "0.4", features = ["serde"] }
 urlencoding = "2"
+url = "2"
 base64 = "0.22"
 hex = "0.4"
 sha2 = "0.11"
@@ -252,6 +259,7 @@ indexmap = "2"
 sqlformat = "0.5.0"
 sys-locale = "0.3"
 serde_yaml = "0.9"
+clap = { version = "4.6.7", features = ["derive"] }
 
 [workspace.lints.rust]
 unsafe_code = "warn"
@@ -293,12 +301,25 @@ debug = "line-tables-only"
 
 # Dependencies rarely need debugging; dropping their debug info entirely is a
 # large reduction in target/ size and link-time memory.
+# They are optimized because GPUI, wgpu and the text stack draw every frame:
+# at opt-level 0 a debug build draws each frame about four times slower and
+# drops most frames of a 220 ms slide.
+# Workspace crates stay unoptimized, so incremental rebuilds keep their speed.
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
 
 # xcap 0.9.10 linux/impl_window.rs:92 subtracts i16 window coordinates and wraps for windows on hidden Hyprland workspaces; the wrapped value is correct.
 [profile.dev.package.xcap]
 overflow-checks = false
+
+# Tests do not draw frames, so their dependencies stay unoptimized: optimizing
+# them made every test build several times slower and pushed CI's test shards,
+# which build from the main cache, past their timeout. The test profile
+# inherits dev, so this undoes the dependency opt-level above for `cargo test`
+# and `cargo nextest` only.
+[profile.test.package."*"]
+opt-level = 0
 
 # Release build profile tuned for binary size and runtime speed.
 # `panic` is intentionally left at the default `unwind`: switching to `abort` is a

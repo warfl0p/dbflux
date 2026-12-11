@@ -21,6 +21,8 @@ Microsoft SQL Server 关系型数据库。
 - 把 `Application Name` 上报为 `dbflux/<version>`，除非连接串或 URI 已设置了该值 —— 此时始终以用户提供的值为准；`sqlserver://`/`mssql://` URL 方案可用 `applicationname` 查询参数来设置它。
 - 经由 tiberius 的 `EncryptionLevel` 提供 TLS 加密模式（`off`、`on`、`required`）。表单只暴露一个 **SSL Mode** 下拉框，`TrustServerCertificate` 标志会自动推导：`off` —— 不加密（登录包仍由 TDS 加密）；`on` —— 加密，接受自签名证书，最适合使用其自动生成证书的本地/开发用 SQL Server；`required` —— 加密，校验证书链，适用于持有真实 CA 签名证书的服务器（如 Azure SQL 等）。选择 `required` 时会显示 **CA certificate** 路径；设置后将以该 CA 校验证书链（tiberius `trust_cert_ca`），因此由私有或企业 CA 签发证书的服务器无需信任所有证书即可连接；该 CA 与系统信任库一同受信任；留空则只使用系统信任库；`on` 模式会忽略该路径。在 URI 模式下，如果需要非常规组合（例如 `?encrypt=required&trust=true`），可用 `?trust=true|false` 显式覆盖推导出的值。
 - 支持可选的 SQL Server 命名实例（`SQLEXPRESS`、`MSSQLSERVER2019` 等），在连接时通过查询 UDP 1434 上的 SQL Browser 解析（由 tiberius 的 `sql-browser-tokio` feature 启用）。表单的 Instance 字段、URI 模式下 SSMS 风格的 `host\instance` 写法，以及 `?instance=` URI 查询参数，设置的都是 tiberius 配置上的同一个 `instance_name`。
+- 通过 schema diff 重命名列：`EXEC sp_rename N'[schema].[table].[column]', N'new_name', N'COLUMN'`（`CodeGenerator::generate_rename_column`），归类为 `Admin`。对象名的每一部分都使用方括号引用，字面量会被转义。
+- 通过 schema diff 变更约束：添加或删除主键、唯一约束、检查约束和外键（`CodeGenerator::generate_add_primary_key`、`generate_drop_primary_key`、`generate_add_unique`、`generate_drop_unique`、`generate_add_check`、`generate_drop_check`、`generate_add_foreign_key`、`generate_drop_foreign_key`）。被修改的外键或约束会以先 drop 再 add 的方式应用。删除主键使用内省得到的主索引名称；没有该名称时，变更会被拒绝并给出原因。新的主键以无名方式创建，因此由 SQL Server 为其命名。
 - 支持 SSH 隧道，以便通过堡垒机连接（仅转发 TCP 的隧道无法进行命名实例查找）。
 - 通过 `USE [database]` 支持按标签页切换数据库；会话状态（`SET` 选项、临时表、事务）在同一连接上的多次 `execute()` 调用之间保持。
 - 多结果集批处理：当一个批次产生多个结果集时（例如 `SELECT 1; SELECT 2;`，或含多个 `SELECT` 的存储过程），驱动程序会把**最后一个**非空结果集作为主 `QueryResult` 返回（沿用历史上「最后一条语句生效」的交互），并按批处理顺序把之前的所有非空结果集挂到 `QueryResult.additional_results` 上。纯粹的准备性批次（如 `SET LOCK_TIMEOUT 5000`）仍表现为单个空的主结果集。想遍历每一个结果集的调用方可以使用 `QueryResult::iter_result_sets()`。
@@ -148,6 +150,7 @@ Microsoft SQL Server 关系型数据库。
 
 ## 限制
 
+- 只读检查（只读配置文件和 MCP `read_query`）是词法层面的 T-SQL 分类器，不是解析器。批处理只有在是单条 `SELECT` 或 `WITH` 语句、且在注释、字符串和带引号的名称之外没有其他语句关键字、`INTO` 子句或带副作用的函数时才算读取。它看不到被调用的过程或函数做了什么，也会拒绝无害的文本，例如与语句关键字同名的列。数据库角色仍然是边界。
 - `required` 模式的 CA 证书是在系统信任库之外额外信任，而非替换它，因此公共 CA 为同一主机名签发的证书也能通过校验；tiberius 没有提供只信任指定 CA 的方式。文件必须使用 `.pem`、`.crt` 或 `.der` 扩展名，PEM 文件可包含多个证书（使用 rustls 的 tiberius）。`sqlserver://` URL 没有 CA 证书参数；ADO 与 JDBC 连接字符串则可改用 tiberius 的 `TrustServerCertificateCA=<路径>` 键，将它与 `TrustServerCertificate=true` 组合使用会报错失败。
 - 若登录握手（prelogin、TLS 与登录）在 15 秒内未完成，连接即放弃（tiberius 默认值）。查询没有时间限制。
 - 经 SSH 隧道时驱动程序连接的是 `127.0.0.1`，因此 `required` 模式下校验的服务器名也是它：为真实主机名签发的私有 CA 证书会在主机名校验时失败。

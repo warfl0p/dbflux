@@ -131,19 +131,21 @@ impl Sidebar {
         } = match admitted {
             Ok(connect) => connect,
             Err(DirectStop::Refused(stop)) => {
-                self.settle_prepare_stop(stop, cx);
+                self.settle_prepare_stop(profile_id, stop, cx);
                 return;
             }
             Err(DirectStop::Failed(toast)) => {
                 // Same seam as the pipeline's preparation failures: an audit
                 // row and status-bar badge, no toast.
-                dbflux_ui_base::user_error::record_error(
+                let error = self.offer_diagnose_for_known_profile(
                     dbflux_ui_base::user_error::UserFacingError::new(
                         dbflux_ui_base::user_error::ErrorKind::Config,
                         toast.message,
                     ),
+                    profile_id,
                     cx,
                 );
+                dbflux_ui_base::user_error::record_error(error, cx);
                 self.refresh_tree(cx);
                 cx.notify();
                 return;
@@ -273,7 +275,8 @@ impl ConnectRun {
                         profile_id.to_string(),
                         database.as_deref().unwrap_or(""),
                         driver_id,
-                    ),
+                    )
+                    .with_environment(state.environment_audit(profile_id, None).as_ref()),
                 ) {
                     log::warn!("Failed to record connection_connecting audit event: {}", e);
                 }

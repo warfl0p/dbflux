@@ -25,7 +25,6 @@ use dbflux_mcp::{
 use dbflux_storage::bootstrap::StorageRuntime;
 use dbflux_storage::paths as storage_paths;
 use dbflux_storage::repositories::governance_settings::GovernanceSettingsRepository;
-use dbflux_storage::sqlite as storage_sqlite;
 
 use crate::connection_cache::{CachedConnection, ConnectionCache};
 use crate::error_messages;
@@ -257,7 +256,29 @@ pub struct ServerState {
     /// profile switched to read-only in the GUI takes effect without restarting
     /// the server. `None` keeps the gate on the profiles loaded at startup.
     pub profile_store_path: Option<PathBuf>,
+    /// Whether this client is being torn down (C3, C11).
+    ///
+    /// rmcp runs every request in its own task and never keeps the handle, so
+    /// aborting a connection task does not stop a `connect` that is already inside
+    /// a driver. The teardown sets this before it lists sessions, and every path
+    /// that can cache one checks it, so a session opened while the daemon stops
+    /// cannot outlive the teardown.
+    pub closing: Arc<AtomicBool>,
+    /// Whether connection hooks may run.
+    ///
+    /// A hook is a command, so daemon mode turns them off unless the operator
+    /// enables them (M7): a profile copied to the daemon can carry hooks, and
+    /// running them there is a decision the operator makes, not one a copy
+    /// implies.
+    pub hooks_enabled: bool,
 }
+
+/// The client id the daemon's shared state carries.
+///
+/// Daemon mode never serves it: every connection is a [`ServerState::for_client`]
+/// with the id its peer uid mapped to. It is not a trusted client, so governance
+/// denies every call if it ever leaked into one.
+pub const SHARED_DAEMON_CLIENT_ID: &str = "dbflux-daemon";
 
 impl ServerState {
     /// Loads config and governance from disk, builds the driver registry,
@@ -266,6 +287,85 @@ impl ServerState {
     /// `config_dir` is accepted for CLI compatibility but runtime state is loaded
     /// exclusively from `dbflux.db`.
     pub fn new(client_id: String, config_dir: Option<PathBuf>) -> Result<Self, String> {
+        Self::open(client_id, config_dir, true)
+    }
+
+    /// Loads the state a daemon serves its peers from (C2', C3).
+    ///
+    /// The daemon owns `dbflux.db`, so it opens it once; the id is not known yet
+    /// because it comes from the kernel for each connection. Serve
+    /// [`Self::for_client`], never this value itself.
+    pub fn for_daemon(config_dir: Option<PathBuf>) -> Result<Self, String> {
+        let mut state = Self::open(SHARED_DAEMON_CLIENT_ID.to_string(), config_dir, false)?;
+        // Hooks are commands, so daemon mode starts with them off and only the
+        // operator's configuration turns them on (M7).
+        state.hooks_enabled = false;
+        Ok(state)
+    }
+
+    /// The per-client view of a shared state.
+    ///
+    /// What is shared is shared on purpose (C3): the governance runtime, the
+    /// approval store and the audit service, because a daemon runs one governance
+    /// stack for every agent, plus the profiles, the secret manager and the driver
+    /// registries, which are read-only configuration. The client id is the one the
+    /// peer's uid was mapped to and nothing else can set it (C2').
+    ///
+    /// Everything keyed by *session* is per client instead, because a session
+    /// carries state that belongs to one caller: its database sessions
+    /// (`SET ROLE`, `search_path`, temporary tables, an open transaction), the
+    /// detached hook processes those sessions own, and the shutdowns still pending
+    /// for them. Sharing those would let one agent's `disconnect`, or the cleanup
+    /// after its own deadline, close another agent's session or kill its hook
+    /// process.
+    pub fn for_client(&self, client_id: impl Into<String>) -> Self {
+        let client_id = client_id.into();
+        let mut state = self.clone();
+        state.connection_cache = Arc::new(RwLock::new(ConnectionCache::for_client(&client_id)));
+        state.closing = Arc::new(AtomicBool::new(false));
+        state.connection_setup_lock = Arc::new(Mutex::new(HashMap::new()));
+        state.detached_processes = Arc::new(DetachedProcessRegistry::new());
+        state.client_id = client_id;
+        state
+    }
+
+    /// Marks this client as closing, under its cache lock.
+    ///
+    /// Taking the cache lock is what closes the race with an opener: an opener
+    /// either inserts before this call (the drain that follows sees it) or takes the
+    /// lock afterwards and sees the flag.
+    pub async fn begin_closing(&self) {
+        let cache = self.connection_cache.write().await;
+        self.closing.store(true, Ordering::SeqCst);
+        drop(cache);
+    }
+
+    /// Whether this client is being torn down.
+    pub fn is_closing(&self) -> bool {
+        self.closing.load(Ordering::SeqCst)
+    }
+
+    /// Why a closing client cannot open a session.
+    pub fn closing_refusal(&self) -> String {
+        format!(
+            "client '{}' is closing because the daemon is stopping; refusing to open a session",
+            self.client_id
+        )
+    }
+
+    /// Refuses to do work for a client that is closing.
+    pub fn refuse_if_closing(&self) -> Result<(), String> {
+        if self.is_closing() {
+            return Err(self.closing_refusal());
+        }
+        Ok(())
+    }
+
+    fn open(
+        client_id: String,
+        config_dir: Option<PathBuf>,
+        require_trusted_client: bool,
+    ) -> Result<Self, String> {
         let storage_runtime = open_storage_runtime()?;
         let (profiles, profile_load_errors) = load_profiles(&storage_runtime)?;
         let stored_auth_profiles = load_auth_profiles(&storage_runtime)?;
@@ -273,8 +373,12 @@ impl ServerState {
         let (runtime, governance_settings) =
             build_runtime(&storage_runtime, config_dir.as_deref())?;
 
-        // Validate that the client_id exists as a trusted client
-        validate_client_id(&runtime, &client_id, config_dir.as_deref())?;
+        // Daemon mode derives an id per connection, so only the stdio entry point
+        // has one to validate here; an id no trust entry names is denied by
+        // governance on every call.
+        if require_trusted_client {
+            validate_client_id(&runtime, &client_id, config_dir.as_deref())?;
+        }
 
         let profile_manager =
             ProfileManager::with_profiles_and_errors(profiles, profile_load_errors);
@@ -298,9 +402,11 @@ impl ServerState {
             connection_cache: Arc::new(RwLock::new(ConnectionCache::new())),
             connection_setup_lock: Arc::new(Mutex::new(HashMap::new())),
             detached_processes: Arc::new(DetachedProcessRegistry::new()),
+            closing: Arc::new(AtomicBool::new(false)),
             secret_manager,
             mcp_enabled_by_default: governance_settings.mcp_enabled_by_default,
             profile_store_path: Some(storage_runtime.dbflux_db_path().to_path_buf()),
+            hooks_enabled: true,
         };
 
         // Load connection policy assignments
@@ -409,15 +515,15 @@ fn build_runtime(
 /// Pending Approvals and an approval given there reaches this server.
 fn pending_execution_store(
     storage_runtime: &StorageRuntime,
-) -> Box<dyn dbflux_approval::PendingExecutionStore> {
+) -> Arc<dyn dbflux_approval::PendingExecutionStore> {
     match storage_runtime.pending_executions() {
-        Ok(store) => Box::new(store),
+        Ok(store) => Arc::new(store),
         Err(error) => {
             log::error!(
                 "Failed to open the shared pending executions store; calls that need \
                  approval will be queued in memory and cannot be approved from the app: {error}"
             );
-            Box::new(dbflux_approval::InMemoryPendingExecutionStore::default())
+            Arc::new(dbflux_approval::InMemoryPendingExecutionStore::default())
         }
     }
 }
@@ -426,13 +532,13 @@ fn pending_execution_store(
 /// only reads and watches the queue. Unlike the server's own store, it never
 /// falls back to memory: an empty private queue would make a watcher report
 /// that nothing is pending.
-pub fn open_shared_pending_store() -> Result<Box<dyn dbflux_approval::PendingExecutionStore>, String>
+pub fn open_shared_pending_store() -> Result<Arc<dyn dbflux_approval::PendingExecutionStore>, String>
 {
     let storage_runtime = open_storage_runtime()?;
     let store = storage_runtime
         .pending_executions()
         .map_err(|error| format!("Failed to open the shared pending executions store: {error}"))?;
-    Ok(Box::new(store))
+    Ok(Arc::new(store))
 }
 
 fn validate_client_id(
@@ -538,12 +644,14 @@ fn load_governance_into_runtime(
     Ok(governance)
 }
 
-fn open_config_db(_config_dir: Option<&std::path::Path>) -> Result<rusqlite::Connection, String> {
+fn open_governance_settings(
+    _config_dir: Option<&std::path::Path>,
+) -> Result<GovernanceSettingsRepository, String> {
     // Always use the unified dbflux.db for governance settings.
     let path = storage_paths::dbflux_db_path()
         .map_err(|e| format!("Failed to resolve unified dbflux.db path: {}", e))?;
 
-    storage_sqlite::open_database(&path)
+    GovernanceSettingsRepository::open_at(&path)
         .map_err(|e| error_messages::config_error("open unified database", Some(&path), e))
 }
 
@@ -677,6 +785,7 @@ fn load_profiles(
             kind: dto.kind.as_deref().and_then(str_to_db_kind),
             driver_id: dto.driver_id,
             config,
+            runtime: Default::default(),
             save_password: dto.save_password,
             settings_overrides: None,
             connection_settings,
@@ -694,7 +803,21 @@ fn load_profiles(
             access_kind,
             mcp_governance,
             read_only_flag: dto.read_only,
-            environment: None,
+            environment: dto
+                .environment
+                .as_deref()
+                .and_then(dbflux_core::ConnectionEnvironment::from_id),
+            custom_environment_id: dto.custom_environment_id.as_deref().and_then(|value| {
+                uuid::Uuid::parse_str(value)
+                    .inspect_err(|error| {
+                        log::warn!("Ignoring invalid custom environment id {value:?}: {error}")
+                    })
+                    .ok()
+            }),
+            environment_rule_override: dto
+                .environment_rule_override
+                .as_deref()
+                .map(dbflux_core::EnvironmentRule::from_stored),
             navigator_view: dbflux_core::NavigatorView::Advanced,
             show_all_databases: true,
         };
@@ -1332,9 +1455,7 @@ fn default_db_config_for_kind(kind: dbflux_core::DbKind) -> dbflux_core::DbConfi
 fn load_governance_settings(
     config_dir: Option<&std::path::Path>,
 ) -> Result<GovernanceSettings, String> {
-    let conn = open_config_db(config_dir)?;
-    #[allow(clippy::arc_with_non_send_sync)]
-    let repo = GovernanceSettingsRepository::new(Arc::new(conn));
+    let repo = open_governance_settings(config_dir)?;
 
     // Load governance settings (mcp_enabled_by_default)
     let dto = repo
@@ -1592,6 +1713,107 @@ impl ServerState {
             .is_some_and(|profile| profile.read_only_flag)
     }
 
+    /// Decides what the environment safety rule of `connection_id` does to a
+    /// call of `classification`.
+    ///
+    /// Like the read-only flag, the profile's environment and rule override and
+    /// the environment rules are read from `profile_store_path` on every call,
+    /// so a rule the user sets while the server runs applies to the next call.
+    /// A profile missing from the store falls back to the profile loaded at
+    /// startup. When the store cannot be read the connection is treated as
+    /// read-only, so a mutation never slips through a rule that could not be
+    /// checked; reads and metadata are never gated by an environment rule.
+    ///
+    /// An unknown connection is `Allow`: it is already denied as not
+    /// MCP-enabled, so this check never has to decide for it.
+    pub async fn environment_decision(
+        &self,
+        connection_id: &str,
+        classification: dbflux_core::ExecutionClassification,
+    ) -> dbflux_core::EnvironmentDecision {
+        self.environment_evaluation(connection_id, classification)
+            .await
+            .decision
+    }
+
+    /// [`Self::environment_decision`] together with what the call's audit
+    /// events record about the environment (see
+    /// [`dbflux_core::EnvironmentCatalog::audit`]). Reads and metadata are
+    /// never gated, but their events still name the environment.
+    pub async fn environment_evaluation(
+        &self,
+        connection_id: &str,
+        classification: dbflux_core::ExecutionClassification,
+    ) -> EnvironmentEvaluation {
+        use dbflux_core::{EnvironmentCatalog, EnvironmentDecision};
+
+        let allow = EnvironmentEvaluation {
+            decision: EnvironmentDecision::Allow,
+            audit: None,
+        };
+
+        let Ok(profile_uuid) = connection_id.parse::<uuid::Uuid>() else {
+            return allow;
+        };
+
+        let stored = match self.profile_store_path.clone() {
+            Some(db_path) => {
+                let read = tokio::task::spawn_blocking(move || {
+                    read_stored_environment_settings(&db_path, &profile_uuid.to_string())
+                })
+                .await;
+
+                match read {
+                    Ok(Ok(settings)) => settings,
+                    Ok(Err(error)) => {
+                        log::warn!(
+                            "Failed to read the environment rules from storage, treating the connection as read-only: {error}"
+                        );
+                        return unreadable_environment(classification);
+                    }
+                    Err(error) => {
+                        log::warn!(
+                            "Environment rule lookup did not complete, treating the connection as read-only: {error}"
+                        );
+                        return unreadable_environment(classification);
+                    }
+                }
+            }
+            None => StoredEnvironmentSettings {
+                catalog: EnvironmentCatalog::default(),
+                binding: None,
+            },
+        };
+
+        let binding = match stored.binding {
+            Some(binding) => binding,
+            None => {
+                let profile_manager = self.profile_manager.read().await;
+                let Some(profile) = profile_manager.find_by_id(profile_uuid) else {
+                    return allow;
+                };
+
+                EnvironmentBinding {
+                    reference: profile.environment_ref(),
+                    rule_override: profile.environment_rule_override,
+                }
+            }
+        };
+
+        EnvironmentEvaluation {
+            decision: stored.catalog.decide(
+                binding.reference,
+                binding.rule_override,
+                classification,
+            ),
+            audit: stored.catalog.audit(
+                binding.reference,
+                binding.rule_override,
+                Some(classification),
+            ),
+        }
+    }
+
     async fn stored_read_only_flag(&self, profile_uuid: uuid::Uuid) -> Option<bool> {
         let db_path = self.profile_store_path.clone()?;
 
@@ -1622,17 +1844,98 @@ impl ServerState {
     }
 }
 
+/// What the environment rules decide for one call, and what its audit events
+/// record about the environment.
+pub struct EnvironmentEvaluation {
+    pub decision: dbflux_core::EnvironmentDecision,
+    pub audit: Option<dbflux_core::EnvironmentAudit>,
+}
+
+/// A store that cannot be read refuses mutations as read-only, so a write
+/// never slips through a rule that could not be checked.
+fn unreadable_environment(
+    classification: dbflux_core::ExecutionClassification,
+) -> EnvironmentEvaluation {
+    let rule = dbflux_core::EnvironmentRule::ReadOnly;
+
+    EnvironmentEvaluation {
+        decision: rule.decide(classification),
+        audit: dbflux_core::EnvironmentCatalog::default().audit(
+            None,
+            Some(rule),
+            Some(classification),
+        ),
+    }
+}
+
+/// A profile's environment and rule override as stored.
+struct EnvironmentBinding {
+    reference: Option<dbflux_core::EnvironmentRef>,
+    rule_override: Option<dbflux_core::EnvironmentRule>,
+}
+
+struct StoredEnvironmentSettings {
+    catalog: dbflux_core::EnvironmentCatalog,
+    /// `None` when the profile is not in the store.
+    binding: Option<EnvironmentBinding>,
+}
+
+/// Reads the environment catalog and the profile's environment binding from
+/// the database at `db_path`.
+fn read_stored_environment_settings(
+    db_path: &std::path::Path,
+    profile_id: &str,
+) -> Result<StoredEnvironmentSettings, dbflux_storage::error::StorageError> {
+    let profile =
+        dbflux_storage::repositories::connection_profiles::ConnectionProfileRepository::open_at(
+            db_path,
+        )?
+        .get(profile_id)?;
+
+    let mut catalog = dbflux_core::EnvironmentCatalog::default();
+    for dto in dbflux_storage::repositories::environments::EnvironmentsRepository::open_at(db_path)?
+        .list()?
+    {
+        catalog.apply_stored(&dto.id, dto.name, &dto.tone, &dto.rule, dto.built_in);
+    }
+
+    let binding = profile.map(|profile| EnvironmentBinding {
+        reference: profile_environment_ref(
+            profile.custom_environment_id.as_deref(),
+            profile.environment.as_deref(),
+        ),
+        rule_override: profile
+            .environment_rule_override
+            .as_deref()
+            .map(dbflux_core::EnvironmentRule::from_stored),
+    });
+
+    Ok(StoredEnvironmentSettings { catalog, binding })
+}
+
+/// The environment a stored profile points at, resolved like
+/// `ConnectionProfile::environment_ref`: a valid custom environment id wins
+/// over the built-in one.
+fn profile_environment_ref(
+    custom_environment_id: Option<&str>,
+    environment: Option<&str>,
+) -> Option<dbflux_core::EnvironmentRef> {
+    custom_environment_id
+        .and_then(|value| uuid::Uuid::parse_str(value).ok())
+        .map(dbflux_core::EnvironmentRef::Custom)
+        .or(environment
+            .and_then(dbflux_core::ConnectionEnvironment::from_id)
+            .map(dbflux_core::EnvironmentRef::BuiltIn))
+}
+
 fn read_stored_read_only_flag(
     db_path: &std::path::Path,
     profile_id: &str,
 ) -> Result<Option<bool>, dbflux_storage::error::StorageError> {
-    let connection = storage_sqlite::open_database(db_path)?;
-
-    #[allow(clippy::arc_with_non_send_sync)]
     let repository =
-        dbflux_storage::repositories::connection_profiles::ConnectionProfileRepository::new(
-            Arc::new(connection),
-        );
+        dbflux_storage::repositories::connection_profiles::ConnectionProfileRepository::open_at(
+            db_path,
+        )?;
 
     Ok(repository.get(profile_id)?.map(|profile| profile.read_only))
 }

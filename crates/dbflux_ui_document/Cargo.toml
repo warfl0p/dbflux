@@ -62,10 +62,13 @@ test-support = []
 # Tests open profiles of every built-in driver; the fork keeps these four out
 # of dbflux_app's defaults, so test builds enable them here.
 dbflux_app = { workspace = true, features = ["mongodb", "dynamodb", "cloudwatch", "mssql"] }
+dbflux_approval = { workspace = true }
+dbflux_storage = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
 dbflux_components = { workspace = true, features = ["test-support"] }
 dbflux_ui_base = { workspace = true, features = ["test-support"] }
 dbflux_driver_mssql = { workspace = true }
+dbflux_driver_sqlite = { workspace = true }
 dbflux_driver_mongodb = { workspace = true }
 dbflux_test_support = { workspace = true }
 flate2.workspace = true

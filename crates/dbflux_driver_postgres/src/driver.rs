@@ -22,17 +22,21 @@ use dbflux_core::{
     IndexData, IndexInfo, InstanceCatalog, IsolationLevel, KeyValueConnection,
     MutationCapabilities, PaginationStyle, PlaceholderStyle, QueryCancelHandle, QueryCapabilities,
     QueryErrorFormatter, QueryGenerator, QueryHandle, QueryLanguage, QueryRequest, QueryResult,
-    ReindexRequest, RelationalConnection, RelationalSchema, RoutineInfo, RoutineKind, Row,
-    RowDelete, RowInsert, RowPatch, SchemaColumnInfo, SchemaFeatures, SchemaForeignKeyBuilder,
-    SchemaForeignKeyInfo, SchemaIndexInfo, SchemaLoadingStrategy, SchemaSnapshot, SemanticPlan,
-    SemanticPlanKind, SemanticRequest, SortDirection, SqlDialect, SqlMutationGenerator,
-    SqlQueryBuilder, SshTunnelConfig, SyntaxInfo, TableInfo, TransactionCapabilities,
-    TransactionStateNote, TransferFamily, TypeDefinition, Value, ViewInfo, WhereOperator,
-    field_password, field_required, field_use_uri, generate_create_table, generate_delete_template,
-    generate_drop_table, generate_insert_template, generate_select_star, generate_truncate,
-    generate_update_template, render_semantic_filter_sql, sanitize_uri, ssh_tab,
-    strip_leading_comments, validate_ddl_fragment, when_checked, when_unchecked, with_default,
-    with_help,
+    ReindexRequest, RelationalConnection, RelationalSchema, RenameColumnRequest, RoutineInfo,
+    RoutineKind, Row, RowDelete, RowInsert, RowPatch, SchemaColumnInfo, SchemaFeatures,
+    SchemaForeignKeyBuilder, SchemaForeignKeyInfo, SchemaIndexInfo, SchemaLoadingStrategy,
+    SchemaSnapshot, SemanticPlan, SemanticPlanKind, SemanticRequest, SortDirection, SqlDialect,
+    SqlMutationGenerator, SqlQueryBuilder, SshTunnelConfig, SyntaxInfo, TableInfo,
+    TransactionCapabilities, TransactionStateNote, TransferFamily, TypeDefinition, Value, ViewInfo,
+    WhereOperator, field_password, field_required, field_use_uri, generate_create_table,
+    generate_delete_template, generate_drop_table, generate_insert_template, generate_select_star,
+    generate_truncate, generate_update_template, render_semantic_filter_sql, sanitize_uri, ssh_tab,
+    strip_leading_comments, validate_column_type, validate_ddl_fragment, when_checked,
+    when_unchecked, with_default, with_help,
+};
+use dbflux_core::{
+    AddCheckRequest, AddPrimaryKeyRequest, AddUniqueRequest, DropNamedConstraintRequest,
+    DropPrimaryKeyRequest, validate_check_condition, validate_constraint_columns,
 };
 use dbflux_core::{
     StatementLocator, char_position_to_byte_offset, decode_uri_component, split_uri_host_port,
@@ -47,6 +51,13 @@ use postgres::{
 };
 use postgres_native_tls::MakeTlsConnector;
 
+#[cfg(feature = "aws")]
+mod rds_iam;
+mod rds_iam_profile;
+use rds_iam_profile::{RdsIam, RdsIamEndpoint, uses_rds_iam};
+mod selected_schema;
+
+use self::selected_schema::SelectedSchemaSession;
 use crate::tls::{PgTlsFiles, TlsVerification, build_tls_connector, take_uri_tls_files};
 use serde_json::Value as JsonValue;
 use uuid::Uuid;
@@ -375,6 +386,14 @@ impl PostgresCodeGenerator {
     fn qualified(&self, schema: Option<&str>, name: &str) -> String {
         POSTGRES_DIALECT.qualified_table(schema, name)
     }
+
+    fn quote_list(&self, columns: &[String]) -> String {
+        columns
+            .iter()
+            .map(|column| self.quote(column))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 }
 
 impl CodeGenerator for PostgresCodeGenerator {
@@ -383,6 +402,8 @@ impl CodeGenerator for PostgresCodeGenerator {
             | CodeGenCapabilities::ADD_COLUMN
             | CodeGenCapabilities::DROP_COLUMN
             | CodeGenCapabilities::ALTER_COLUMN
+            | CodeGenCapabilities::RENAME_COLUMN
+            | CodeGenCapabilities::CONSTRAINTS
     }
 
     fn generate_create_index(&self, req: &CreateIndexRequest) -> Option<String> {
@@ -525,7 +546,7 @@ impl CodeGenerator for PostgresCodeGenerator {
     }
 
     fn generate_add_column(&self, req: &AddColumnRequest) -> Result<Vec<String>, DdlRejection> {
-        validate_ddl_fragment(req.type_name, "column type")?;
+        validate_column_type(req.type_name, "column type")?;
         if let Some(default) = req.default {
             validate_ddl_fragment(default, "column default")?;
         }
@@ -558,9 +579,97 @@ impl CodeGenerator for PostgresCodeGenerator {
         )])
     }
 
+    fn generate_rename_column(
+        &self,
+        req: &RenameColumnRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} RENAME COLUMN {} TO {};",
+            table,
+            self.quote(req.from_column),
+            self.quote(req.to_column)
+        )])
+    }
+
+    fn generate_add_primary_key(
+        &self,
+        req: &AddPrimaryKeyRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        validate_constraint_columns(req.columns, "primary key")?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD PRIMARY KEY ({});",
+            table,
+            self.quote_list(req.columns)
+        )])
+    }
+
+    fn generate_drop_primary_key(
+        &self,
+        req: &DropPrimaryKeyRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let name = req.constraint_name.ok_or_else(|| DdlRejection {
+            reason: "cannot drop the primary key: its constraint name was not introspected, and this driver must name the constraint to drop it".to_string(),
+            followup: None,
+        })?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} DROP CONSTRAINT {};",
+            table,
+            self.quote(name)
+        )])
+    }
+
+    fn generate_add_unique(&self, req: &AddUniqueRequest) -> Result<Vec<String>, DdlRejection> {
+        validate_constraint_columns(req.columns, "unique constraint")?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD CONSTRAINT {} UNIQUE ({});",
+            table,
+            self.quote(req.constraint_name),
+            self.quote_list(req.columns)
+        )])
+    }
+
+    fn generate_drop_unique(
+        &self,
+        req: &DropNamedConstraintRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} DROP CONSTRAINT {};",
+            table,
+            self.quote(req.constraint_name)
+        )])
+    }
+
+    fn generate_add_check(&self, req: &AddCheckRequest) -> Result<Vec<String>, DdlRejection> {
+        validate_check_condition(req.expression, "check condition", false)?;
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} ADD CONSTRAINT {} CHECK ({});",
+            table,
+            self.quote(req.constraint_name),
+            req.expression
+        )])
+    }
+
+    fn generate_drop_check(
+        &self,
+        req: &DropNamedConstraintRequest,
+    ) -> Result<Vec<String>, DdlRejection> {
+        let table = self.qualified(req.schema_name, req.table_name);
+        Ok(vec![format!(
+            "ALTER TABLE {} DROP CONSTRAINT {};",
+            table,
+            self.quote(req.constraint_name)
+        )])
+    }
+
     fn generate_alter_column(&self, req: &AlterColumnRequest) -> Result<Vec<String>, DdlRejection> {
         if let Some(new_type) = req.new_type {
-            validate_ddl_fragment(new_type, "column type")?;
+            validate_column_type(new_type, "column type")?;
         }
         if let Some(DefaultSpec::Set(value)) = req.default {
             validate_ddl_fragment(value, "column default")?;
@@ -679,6 +788,15 @@ pub static POSTGRES_FORM: LazyLock<DriverFormDef> = LazyLock::new(|| DriverFormD
                             "use_uri",
                         ),
                         with_help(
+                            dbflux_core::field(
+                                "rds_iam",
+                                "AWS RDS IAM",
+                                FormFieldKind::Checkbox,
+                                "",
+                            ),
+                            "Use the AWS auth profile selected under Access, or the SDK credential chain. Requires verified TLS.",
+                        ),
+                        with_help(
                             field_password(),
                             "via Auth Profile · resolved at runtime, never persisted on disk",
                         ),
@@ -721,12 +839,27 @@ impl DbDriver for PostgresDriver {
         "builtin:postgres".into()
     }
 
+    fn generated_password(
+        &self,
+        profile: &ConnectionProfile,
+    ) -> Option<&'static dyn dbflux_core::GeneratedPassword> {
+        uses_rds_iam(profile).then_some(&RdsIam)
+    }
+
     fn connect_with_secrets(
         &self,
         profile: &ConnectionProfile,
         password: Option<&SecretString>,
         ssh_secret: Option<&SecretString>,
     ) -> Result<Box<dyn Connection>, DbError> {
+        if uses_rds_iam(profile) {
+            #[cfg(feature = "aws")]
+            return rds_iam::connect(profile);
+            #[cfg(not(feature = "aws"))]
+            return Err(DbError::InvalidProfile(
+                "RDS IAM requires a DBFlux build with AWS support.".into(),
+            ));
+        }
         let config = extract_postgres_config(&profile.config)?;
 
         let password = password.map(|value| value.expose_secret());
@@ -766,6 +899,38 @@ impl DbDriver for PostgresDriver {
         conn.ping()
     }
 
+    fn uri_only_options(&self, values: &FormValues) -> Vec<&'static str> {
+        let Some(uri) = values.get("uri") else {
+            return Vec::new();
+        };
+        if !RdsIamEndpoint::requested_in_uri(uri)
+            && values.get("rds_iam").is_none_or(|v| v != "true")
+        {
+            return Vec::new();
+        }
+        let Some((_, query)) = uri.split_once('?') else {
+            return Vec::new();
+        };
+        ["awsProfile", "awsRegion", "sslrootcert"]
+            .into_iter()
+            .filter(|option| {
+                url::form_urlencoded::parse(query.as_bytes())
+                    .any(|(key, _)| key.eq_ignore_ascii_case(option))
+            })
+            .collect()
+    }
+
+    fn connection_form_flags(&self) -> &'static [&'static str] {
+        &["rds_iam"]
+    }
+
+    fn update_uri_flag(&self, uri: &str, flag: &str, checked: bool) -> Option<String> {
+        if flag != "rds_iam" {
+            return None;
+        }
+        RdsIamEndpoint::update_uri_marker(uri, checked)
+    }
+
     fn form_definition(&self) -> &DriverFormDef {
         &POSTGRES_FORM
     }
@@ -797,6 +962,13 @@ impl DbDriver for PostgresDriver {
                 return Err(DbError::InvalidProfile(
                     "Connection URI is required when using URI mode".to_string(),
                 ));
+            }
+
+            if let Some(uri) = uri.as_deref()
+                && (RdsIamEndpoint::requested_in_uri(uri)
+                    || values.get("rds_iam").is_some_and(|v| v == "true"))
+            {
+                RdsIamEndpoint::parse_uri(uri)?;
             }
 
             return Ok(DbConfig::Postgres {
@@ -873,6 +1045,9 @@ impl DbDriver for PostgresDriver {
                 "use_uri".to_string(),
                 if *use_uri { "true" } else { "" }.to_string(),
             );
+            if *use_uri && uri.as_deref().is_some_and(RdsIamEndpoint::requested_in_uri) {
+                values.insert("rds_iam".into(), "true".into());
+            }
             values.insert("uri".to_string(), uri.clone().unwrap_or_default());
             values.insert("host".to_string(), host.clone());
             values.insert("port".to_string(), port.to_string());
@@ -888,9 +1063,10 @@ impl DbDriver for PostgresDriver {
         let port = values.get("port").map(|s| s.as_str()).unwrap_or("5432");
         let user = values.get("user").map(|s| s.as_str()).unwrap_or("");
         let database = values.get("database").map(|s| s.as_str()).unwrap_or("");
+        let rds_iam = values.get("rds_iam").is_some_and(|v| v == "true");
 
         let credentials = if !user.is_empty() {
-            if !password.is_empty() {
+            if !rds_iam && !password.is_empty() {
                 format!(
                     "{}:{}@",
                     urlencoding::encode(user),
@@ -903,13 +1079,18 @@ impl DbDriver for PostgresDriver {
             String::new()
         };
 
-        Some(format!(
+        let mut uri = format!(
             "postgresql://{}{}:{}/{}",
             credentials,
             uri_host(host),
             port,
             urlencoding::encode(database)
-        ))
+        );
+        if rds_iam {
+            uri.push('?');
+            uri.push_str(RdsIamEndpoint::URI_MARKER);
+        }
+        Some(uri)
     }
 
     fn with_database(&self, config: &DbConfig, database: &str) -> Option<DbConfig> {
@@ -951,6 +1132,10 @@ impl DbDriver for PostgresDriver {
             .or_else(|| uri.strip_prefix("postgres://"))?;
 
         let mut values = HashMap::new();
+        values.insert(
+            "rds_iam".into(),
+            RdsIamEndpoint::requested_in_uri(uri).to_string(),
+        );
         let (credentials, host_part) = if let Some(at_pos) = stripped.rfind('@') {
             (&stripped[..at_pos], &stripped[at_pos + 1..])
         } else {
@@ -1202,7 +1387,7 @@ where
 fn connect_postgres(
     params: &PostgresConnectParams,
     notices: &NoticeBuffer,
-) -> Result<Client, DbError> {
+) -> Result<(Client, Option<MakeTlsConnector>), DbError> {
     let ssl_mode = parse_pg_sslmode(params.ssl_mode);
 
     let conn_string = with_client_identity(&with_keyword_sslmode(
@@ -1216,24 +1401,36 @@ fn connect_postgres(
         ssl_mode,
     ));
 
+    connect_with_tls_policy(&conn_string, ssl_mode, params.tls_files, notices, |error| {
+        format_pg_error(error, params.host, params.port)
+    })
+}
+
+/// Cancellation opens a new socket. Retain the connector that established the session
+/// so the cancel packet uses the same trust roots and hostname verification.
+fn connect_with_tls_policy(
+    uri: &str,
+    ssl_mode: PgSslMode,
+    files: &PgTlsFiles,
+    notices: &NoticeBuffer,
+    map_error: impl Fn(&postgres::Error) -> DbError,
+) -> Result<(Client, Option<MakeTlsConnector>), DbError> {
+    let plaintext = || {
+        connect_client(uri, NoTls, notices)
+            .map(|client| (client, None))
+            .map_err(|error| map_error(&error))
+    };
     if ssl_mode == PgSslMode::Disable {
-        return connect_client(&conn_string, NoTls, notices)
-            .map_err(|e| format_pg_error(&e, params.host, params.port));
+        return plaintext();
     }
-
-    let tls = MakeTlsConnector::new(build_tls_connector(
-        ssl_mode.tls_verification(),
-        params.tls_files,
-    )?);
-
-    match connect_client(&conn_string, tls, notices) {
-        Ok(client) => Ok(client),
-        Err(e) if ssl_mode == PgSslMode::Prefer && is_tls_negotiation_failure(&e) => {
-            log::info!("[SSL] TLS negotiation failed ({e}), retrying without TLS (prefer)");
-            connect_client(&conn_string, NoTls, notices)
-                .map_err(|e| format_pg_error(&e, params.host, params.port))
+    let tls = MakeTlsConnector::new(build_tls_connector(ssl_mode.tls_verification(), files)?);
+    match connect_client(uri, tls.clone(), notices) {
+        Ok(client) => Ok((client, Some(tls))),
+        Err(error) if ssl_mode == PgSslMode::Prefer && is_tls_negotiation_failure(&error) => {
+            log::info!("[SSL] TLS negotiation failed ({error}), retrying without TLS (prefer)");
+            plaintext()
         }
-        Err(e) => Err(format_pg_error(&e, params.host, params.port)),
+        Err(error) => Err(map_error(&error)),
     }
 }
 
@@ -1263,48 +1460,24 @@ impl PostgresDriver {
         let (uri, tls_files) = take_uri_tls_files(&uri);
         let notices = NoticeBuffer::default();
 
-        if ssl_mode == PgSslMode::Disable {
-            let client = connect_client(&uri, NoTls, &notices)
-                .map_err(|e| format_pg_uri_error(&e, base_uri))?;
-
-            let cancel_token = client.cancel_token();
-            log::info!("[CONNECT] PostgreSQL connection established via URI");
-
-            return Ok(Box::new(PostgresConnection {
-                client: Arc::new(Mutex::new(OffRuntimeDrop::new(client))),
-                notices,
-                ssh_tunnel: None,
-                cancel_token,
-                active_query: Arc::new(RwLock::new(None)),
-                cancel_state: Arc::default(),
-            }));
-        }
-
-        let tls = MakeTlsConnector::new(build_tls_connector(
-            ssl_mode.tls_verification(),
-            &tls_files,
-        )?);
-
-        let client = match connect_client(&uri, tls, &notices) {
-            Ok(c) => c,
-            Err(e) if ssl_mode == PgSslMode::Prefer && is_tls_negotiation_failure(&e) => {
-                log::info!("[SSL] TLS negotiation failed ({e}), retrying without TLS (prefer)");
-                connect_client(&uri, NoTls, &notices)
-                    .map_err(|e| format_pg_uri_error(&e, base_uri))?
-            }
-            Err(e) => return Err(format_pg_uri_error(&e, base_uri)),
-        };
-
+        let (mut client, cancel_tls) =
+            connect_with_tls_policy(&uri, ssl_mode, &tls_files, &notices, |error| {
+                format_pg_uri_error(error, base_uri)
+            })?;
         let cancel_token = client.cancel_token();
         log::info!("[CONNECT] PostgreSQL connection established via URI");
+
+        let selected_schema = SelectedSchemaSession::capture(&mut client);
 
         Ok(Box::new(PostgresConnection {
             client: Arc::new(Mutex::new(OffRuntimeDrop::new(client))),
             notices,
             ssh_tunnel: None,
             cancel_token,
+            cancel_tls,
             active_query: Arc::new(RwLock::new(None)),
             cancel_state: Arc::default(),
+            selected_schema,
         }))
     }
 
@@ -1321,18 +1494,22 @@ impl PostgresDriver {
         );
 
         let notices = NoticeBuffer::default();
-        let client = connect_postgres(params, &notices)?;
+        let (mut client, cancel_tls) = connect_postgres(params, &notices)?;
 
         let cancel_token = client.cancel_token();
         log::info!("Successfully connected to {}:{}", params.host, params.port);
+
+        let selected_schema = SelectedSchemaSession::capture(&mut client);
 
         Ok(Box::new(PostgresConnection {
             client: Arc::new(Mutex::new(OffRuntimeDrop::new(client))),
             notices,
             ssh_tunnel: None,
             cancel_token,
+            cancel_tls,
             active_query: Arc::new(RwLock::new(None)),
             cancel_state: Arc::default(),
+            selected_schema,
         }))
     }
 
@@ -1359,7 +1536,7 @@ impl PostgresDriver {
         let phase_start = Instant::now();
 
         let notices = NoticeBuffer::default();
-        let client = connect_postgres(
+        let (mut client, cancel_tls) = connect_postgres(
             &PostgresConnectParams {
                 host: "127.0.0.1",
                 port: local_port,
@@ -1387,13 +1564,17 @@ impl PostgresDriver {
             ssh_host
         );
 
+        let selected_schema = SelectedSchemaSession::capture(&mut client);
+
         Ok(Box::new(PostgresConnection {
             client: Arc::new(Mutex::new(OffRuntimeDrop::new(client))),
             notices,
             ssh_tunnel: Some(tunnel),
             cancel_token,
+            cancel_tls,
             active_query: Arc::new(RwLock::new(None)),
             cancel_state: Arc::default(),
+            selected_schema,
         }))
     }
 }
@@ -1504,13 +1685,16 @@ pub struct PostgresConnection {
     #[allow(dead_code)]
     ssh_tunnel: Option<SshTunnel>,
     cancel_token: PgCancelToken,
+    cancel_tls: Option<MakeTlsConnector>,
     active_query: Arc<RwLock<Option<Uuid>>>,
     cancel_state: Arc<CancelState>,
+    selected_schema: SelectedSchemaSession,
 }
 
 struct PostgresCancelHandle {
     active_query: Arc<RwLock<Option<Uuid>>>,
     cancel_token: PgCancelToken,
+    cancel_tls: Option<MakeTlsConnector>,
     cancel_state: Arc<CancelState>,
 }
 
@@ -1524,7 +1708,12 @@ impl QueryCancelHandle for PostgresCancelHandle {
         // Checked again under the marker: the statement read above may have
         // ended, and a later one must not be cancelled in its place.
         cancel_while_running(&self.active_query, &QueryHandle { id: query_id }, || {
-            send_cancel(&self.cancel_token, &self.cancel_state, query_id)?;
+            send_cancel(
+                &self.cancel_token,
+                self.cancel_tls.as_ref(),
+                &self.cancel_state,
+                query_id,
+            )?;
             log::info!("[CANCEL] PostgreSQL cancel request sent");
             Ok(())
         })
@@ -1559,11 +1748,15 @@ fn running_query_id(active_query: &RwLock<Option<Uuid>>) -> Result<Option<Uuid>,
 /// cancel touched.
 fn send_cancel(
     cancel_token: &PgCancelToken,
+    tls: Option<&MakeTlsConnector>,
     state: &CancelState,
     query_id: Uuid,
 ) -> Result<(), DbError> {
     let send = state.begin_send(query_id);
-    let sent = cancel_token.cancel_query(NoTls);
+    let sent = match tls {
+        Some(tls) => cancel_token.cancel_query(tls.clone()),
+        None => cancel_token.cancel_query(NoTls),
+    };
     state.finish_send(send, sent.is_ok());
 
     sent.map_err(|e| {
@@ -2046,6 +2239,26 @@ impl Connection for PostgresConnection {
             .unwrap_or(dbflux_core::WritePrivilege::Unknown)
     }
 
+    fn diagnose_tls(
+        &self,
+    ) -> Result<dbflux_core::DiagnosticProbe<dbflux_core::TlsObservation>, DbError> {
+        let mut client = self
+            .client
+            .lock()
+            .map_err(|error| DbError::QueryFailed(format!("Lock error: {}", error).into()))?;
+        crate::diagnostics::diagnose_tls(&mut client)
+    }
+
+    fn diagnose_privileges(
+        &self,
+    ) -> Result<dbflux_core::DiagnosticProbe<dbflux_core::PrivilegeObservation>, DbError> {
+        let mut client = self
+            .client
+            .lock()
+            .map_err(|error| DbError::QueryFailed(format!("Lock error: {}", error).into()))?;
+        crate::diagnostics::diagnose_privileges(&mut client)
+    }
+
     fn table_view_features(&self) -> dbflux_core::TableViewFeatures {
         dbflux_core::TableViewFeatures::COLUMN_PROFILE
             | dbflux_core::TableViewFeatures::COLUMN_PROJECTION
@@ -2152,6 +2365,8 @@ impl Connection for PostgresConnection {
         // block) raise no notice on success, and an error result drops the
         // notices, so the drained buffer holds only the user's statements.
         self.notices.clear();
+
+        self.selected_schema.apply(&mut client, req)?;
 
         let routed = if req.read_only.is_required() {
             Some(execute_read_only_request(
@@ -2303,7 +2518,12 @@ impl Connection for PostgresConnection {
         cancel_while_running(&self.active_query, query, || {
             log::info!("[CANCEL] Sending cancel request for query {}", query.id);
 
-            send_cancel(&self.cancel_token, &self.cancel_state, query.id)
+            send_cancel(
+                &self.cancel_token,
+                self.cancel_tls.as_ref(),
+                &self.cancel_state,
+                query.id,
+            )
         })
     }
 
@@ -2311,6 +2531,7 @@ impl Connection for PostgresConnection {
         Arc::new(PostgresCancelHandle {
             active_query: self.active_query.clone(),
             cancel_token: self.cancel_token.clone(),
+            cancel_tls: self.cancel_tls.clone(),
             cancel_state: self.cancel_state.clone(),
         })
     }
@@ -8190,6 +8411,26 @@ mod tests {
     }
 
     #[test]
+    fn build_uri_preserves_rds_iam_without_copying_a_password() {
+        let driver = PostgresDriver::new();
+        let values = FormValues::from([
+            ("host".into(), "db.example".into()),
+            ("port".into(), "5433".into()),
+            ("database".into(), "app db".into()),
+            ("user".into(), "db reader".into()),
+            ("rds_iam".into(), "true".into()),
+        ]);
+        let uri = driver.build_uri(&values, "previous password").unwrap();
+        assert_eq!(
+            uri,
+            "postgresql://db%20reader@db.example:5433/app%20db?dbfluxAuth=rds-iam"
+        );
+        let fields = driver.parse_uri(&uri).unwrap();
+        assert_eq!(fields.get("rds_iam").map(String::as_str), Some("true"));
+        assert!(super::RdsIamEndpoint::parse_uri(&uri).is_ok());
+    }
+
+    #[test]
     fn parse_uri_handles_ipv6_hosts_encoded_databases_and_passwords() {
         let driver = PostgresDriver::new();
 
@@ -8917,6 +9158,72 @@ mod tests {
     }
 
     #[test]
+    fn postgres_codegen_rejects_clause_smuggling_column_types() {
+        let generator = PostgresCodeGenerator;
+
+        let smuggled_add = AddColumnRequest {
+            table_name: "users",
+            schema_name: None,
+            column_name: "age",
+            type_name: "int, DROP COLUMN x",
+            nullable: true,
+            default: None,
+        };
+        assert!(generator.generate_add_column(&smuggled_add).is_err());
+
+        let smuggled_alter = AlterColumnRequest {
+            table_name: "users",
+            schema_name: None,
+            column_name: "age",
+            new_type: Some("int, DROP COLUMN x"),
+            nullable: None,
+            default: None,
+        };
+        assert!(generator.generate_alter_column(&smuggled_alter).is_err());
+    }
+
+    #[test]
+    fn postgres_codegen_accepts_legitimate_column_types() {
+        let generator = PostgresCodeGenerator;
+
+        for type_name in [
+            "numeric(10,2)",
+            "double precision",
+            "timestamp with time zone",
+            "geometry(Point,4326)",
+            "vector(3)",
+            "text[]",
+            "character varying(20)",
+        ] {
+            let add = AddColumnRequest {
+                table_name: "t",
+                schema_name: None,
+                column_name: "c",
+                type_name,
+                nullable: true,
+                default: None,
+            };
+            assert!(
+                generator.generate_add_column(&add).is_ok(),
+                "{type_name} must be accepted"
+            );
+
+            let alter = AlterColumnRequest {
+                table_name: "t",
+                schema_name: None,
+                column_name: "c",
+                new_type: Some(type_name),
+                nullable: None,
+                default: None,
+            };
+            assert!(
+                generator.generate_alter_column(&alter).is_ok(),
+                "{type_name} must be accepted"
+            );
+        }
+    }
+
+    #[test]
     fn postgres_codegen_generates_add_column_nullable_without_default() {
         let generator = PostgresCodeGenerator;
         let request = AddColumnRequest {
@@ -8935,6 +9242,55 @@ mod tests {
         assert_eq!(
             statements,
             vec!["ALTER TABLE \"users\" ADD COLUMN \"nickname\" TEXT;"]
+        );
+    }
+
+    #[test]
+    fn postgres_codegen_generates_rename_column() {
+        use dbflux_core::{CodeGenerator as _, RenameColumnRequest};
+
+        let generator = PostgresCodeGenerator;
+        let request = RenameColumnRequest {
+            table_name: "users",
+            schema_name: Some("public"),
+            from_column: "name",
+            to_column: "full_name",
+        };
+
+        let statements = generator
+            .generate_rename_column(&request)
+            .expect("postgres should generate rename column sql");
+
+        assert_eq!(
+            statements,
+            vec!["ALTER TABLE \"public\".\"users\" RENAME COLUMN \"name\" TO \"full_name\";"]
+        );
+        assert!(
+            generator
+                .capabilities()
+                .contains(dbflux_core::CodeGenCapabilities::RENAME_COLUMN)
+        );
+    }
+
+    #[test]
+    fn postgres_codegen_rename_column_quotes_hostile_identifiers() {
+        use dbflux_core::{CodeGenerator as _, RenameColumnRequest};
+
+        let generator = PostgresCodeGenerator;
+        let request = RenameColumnRequest {
+            table_name: "us\"ers",
+            schema_name: None,
+            from_column: "a\"b",
+            to_column: "c d",
+        };
+
+        let statements = generator
+            .generate_rename_column(&request)
+            .expect("postgres should quote identifiers");
+
+        assert_eq!(
+            statements,
+            vec!["ALTER TABLE \"us\"\"ers\" RENAME COLUMN \"a\"\"b\" TO \"c d\";"]
         );
     }
 
@@ -9967,3 +10323,6 @@ mod notice_buffer_tests {
 
 #[cfg(test)]
 mod prefer_fallback_tests;
+
+#[cfg(test)]
+mod constraint_codegen_tests;

@@ -1,3 +1,4 @@
+use bolt::motion::Slide;
 use dbflux_components::composites::Island;
 use dbflux_components::tokens::{IslandMetrics, ShellMetrics};
 use dbflux_ui_sidebar::Sidebar;
@@ -13,6 +14,7 @@ pub enum SidebarDockEvent {
 
 /// A collapsed sidebar leaves no island behind: the activity rail stays on
 /// screen and reopens it.
+#[cfg(test)]
 const COLLAPSED_WIDTH: Pixels = px(0.0);
 const DEFAULT_EXPANDED_WIDTH: Pixels = ShellMetrics::SIDEBAR_WIDTH;
 const MIN_WIDTH: Pixels = px(200.0);
@@ -43,6 +45,10 @@ pub struct SidebarDock {
     _sidebar_subscription: Subscription,
     state: SidebarState,
     transient_reveal: bool,
+    /// Drives how much of `width` is on screen. Its target always equals
+    /// `!is_collapsed()`; `width` and `last_expanded_width` are never
+    /// interpolated.
+    slide: Slide,
     pointer_inside: bool,
     sidebar_focused: bool,
     hover_deadline: Option<Instant>,
@@ -67,6 +73,7 @@ impl SidebarDock {
             _sidebar_subscription: subscription,
             state: SidebarState::Expanded,
             transient_reveal: false,
+            slide: Slide::settled(true),
             pointer_inside: false,
             sidebar_focused: false,
             hover_deadline: None,
@@ -86,6 +93,7 @@ impl SidebarDock {
         self.cancel_hover();
         if closing_transient {
             self.transient_reveal = false;
+            self.retarget_slide(cx);
             cx.emit(SidebarDockEvent::Collapsed);
             cx.notify();
             return;
@@ -105,6 +113,7 @@ impl SidebarDock {
                 cx.emit(SidebarDockEvent::Expanded);
             }
         }
+        self.retarget_slide(cx);
         cx.notify();
     }
 
@@ -113,8 +122,18 @@ impl SidebarDock {
             self.finish_resize(cx);
             self.state = SidebarState::Expanded;
             self.width = self.last_expanded_width;
+            self.retarget_slide(cx);
             cx.notify();
         }
+    }
+
+    /// Points the slide at whether the dock now shows. Called after every
+    /// change to `state` or `transient_reveal`, so a reversal mid-slide
+    /// continues from the width already reached.
+    fn retarget_slide(&mut self, cx: &App) {
+        let now = cx.background_executor().now();
+        self.slide
+            .retarget(!self.is_collapsed(), now, cx.reduce_motion());
     }
 
     fn cancel_hover(&mut self) {
@@ -183,6 +202,7 @@ impl SidebarDock {
         if self.state == SidebarState::Collapsed && !self.transient_reveal {
             self.transient_reveal = true;
             self.width = self.last_expanded_width;
+            self.retarget_slide(cx);
             cx.notify();
         }
     }
@@ -190,10 +210,13 @@ impl SidebarDock {
     pub fn dismiss_transient(&mut self, cx: &mut Context<Self>) {
         if self.transient_reveal {
             self.transient_reveal = false;
+            self.retarget_slide(cx);
             cx.notify();
         }
     }
 
+    /// Whether the dock is shown or heading there; true from the moment a
+    /// collapse is requested even though the slide is still closing.
     pub fn is_collapsed(&self) -> bool {
         self.state == SidebarState::Collapsed && !self.transient_reveal
     }
@@ -263,6 +286,8 @@ impl SidebarDock {
         self.last_expanded_width = default_width;
     }
 
+    /// The width the dock settles at, not the width on screen mid-slide.
+    #[cfg(test)]
     pub(crate) fn current_width(&self) -> Pixels {
         if self.is_collapsed() {
             COLLAPSED_WIDTH
@@ -270,17 +295,48 @@ impl SidebarDock {
             self.width
         }
     }
+
+    /// The width drawn at `now`: `width` scaled by how far the slide has
+    /// opened.
+    pub(crate) fn rendered_width(&self, now: Instant) -> Pixels {
+        self.width * self.slide.fraction(now)
+    }
+
+    /// How far open the dock is drawn right now, from 0 to 1. Chrome that
+    /// belongs to the open dock, such as the gap beside it, scales with this
+    /// so it never steps while the dock slides.
+    pub fn open_fraction(&self, cx: &App) -> f32 {
+        self.slide.fraction(cx.background_executor().now())
+    }
 }
 
 impl Render for SidebarDock {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_default_width(cx);
-        let is_collapsed = self.is_collapsed();
+        let now = cx.background_executor().now();
+        if cx.reduce_motion() && self.slide.is_running(now) {
+            // Reduce motion turned on mid-slide: finish where it was heading.
+            self.slide = Slide::settled(!self.is_collapsed());
+        }
+        let fraction = self.slide.fraction(now);
+        let sliding = self.slide.is_running(now);
+        if sliding {
+            window.request_animation_frame();
+        }
+        let show_island = fraction > 0.0;
+        // The hit area is the open width as soon as the dock is heading
+        // there, so a reveal that grows under a stationary pointer is not
+        // read as the pointer leaving.
+        let pointer_hit_width = (!self.is_collapsed()).then_some(self.width);
 
         let pointer_entity = cx.entity().clone();
         let pointer_listeners = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
+                let bounds = match pointer_hit_width {
+                    Some(width) => Bounds::new(bounds.origin, size(width, bounds.size.height)),
+                    None => bounds,
+                };
                 window.on_mouse_event({
                     let entity = pointer_entity.clone();
                     move |event: &MouseMoveEvent, phase, _, cx| {
@@ -308,7 +364,7 @@ impl Render for SidebarDock {
         .absolute()
         .size_full();
 
-        let resize_listeners = self.is_resizing.then(|| {
+        let resize_listeners = (self.is_resizing && !sliding).then(|| {
             let entity = cx.entity().clone();
 
             // Element-level mouse listeners stop seeing the drag as soon as
@@ -343,31 +399,48 @@ impl Render for SidebarDock {
             .size_full()
         });
 
+        let island = Island::new().size_full().child(
+            div()
+                .h_full()
+                .w_full()
+                .min_w_0()
+                .overflow_hidden()
+                .child(self.sidebar.clone()),
+        );
+        let open_width = self.width;
+
         div()
             .id("sidebar-dock")
             .debug_selector(|| "sidebar-dock".to_string())
             .relative()
             .h_full()
-            .w(self.current_width())
+            .w(self.rendered_width(now))
             .flex()
             .flex_row()
+            // Clipping only while sliding keeps the grip, which hangs past
+            // the island, reachable once settled.
+            .when(sliding, |el| el.overflow_hidden())
             .child(pointer_listeners)
             .when_some(resize_listeners, |el, listeners| el.child(listeners))
-            .when(!is_collapsed, |el| {
-                el.child(
-                    Island::new().size_full().child(
-                        div()
-                            .h_full()
-                            .w_full()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .child(self.sidebar.clone()),
-                    ),
-                )
+            .when(show_island, |el| {
+                // Full open width inside the clipped box, so the sidebar's
+                // content never reflows while the dock grows or shrinks.
+                el.child(if sliding {
+                    div()
+                        .h_full()
+                        .w(open_width)
+                        .flex_none()
+                        .child(island)
+                        .into_any_element()
+                } else {
+                    island.into_any_element()
+                })
                 // Outside the sidebar, so its scrollbar at the right edge
                 // keeps its own drag; deferred, so it paints and hit-tests
                 // above the content panel it overlaps.
-                .child(deferred(self.render_grip(window, cx)))
+                .when(!sliding, |el| {
+                    el.child(deferred(self.render_grip(window, cx)))
+                })
             })
     }
 }
@@ -432,3 +505,6 @@ impl SidebarDock {
             )
     }
 }
+
+#[cfg(test)]
+mod tests;

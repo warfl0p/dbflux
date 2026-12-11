@@ -56,6 +56,13 @@ su texto, así que una función con efectos secundarios llamada desde un `SELECT
 `setval` de PostgreSQL, se sigue ejecutando: las credenciales de solo lectura en la
 base de datos siguen siendo el límite más fuerte.
 
+La pestaña Main también tiene un selector **Entorno** (Desarrollo, Staging,
+Producción, **Ninguno** o un entorno personalizado) y una fila **Regla de
+seguridad** que por defecto muestra **Usar la regla del entorno**. La regla del
+entorno decide qué hace DBFlux antes de ejecutar una sentencia que cambia datos, y
+una regla de la conexión solo puede hacerla más estricta. Ver
+[Entornos y reglas de seguridad](ENVIRONMENTS.md).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/connections/driver-picker-dark.webp">
   <img src="../images/connections/driver-picker-light.webp" alt="El selector de drivers del Connection Manager, con los drivers agrupados en relacionales, de documentos, clave-valor, series temporales y almacenamiento de objetos">
@@ -109,6 +116,8 @@ conexión conserva un ícono de error rojo. Pasa el puntero sobre el ícono para
 leer el error. Elige **Reintentar** en el menú contextual de la fila, o presiona `Enter`
 sobre la fila, para volver a conectar. La marca se borra cuando empieza un nuevo
 intento, cuando la conexión tiene éxito o cuando editas la conexión.
+
+Para saber qué paso falló y por qué, ejecuta **Diagnosticar** desde el menú contextual de la fila (**Diagnosticar…**) o desde el toast del error. Consulta [Diagnóstico de conexión](CONNECTION_DIAGNOSTICS.md).
 
 ## Desconectar con una consulta en ejecución
 
@@ -220,6 +229,28 @@ aquí; ver [RPC Services](RPC_SERVICES_CONFIG.md).
 > como **de solo lectura** — puedes seleccionarlos pero no editarlos aquí; edita
 > los archivos de AWS directamente.
 
+### PostgreSQL en Amazon RDS con IAM
+
+En una compilación con PostgreSQL y AWS, activa **AWS RDS IAM** en **Main → Authentication**. Introduce el endpoint real de RDS, el puerto, la base de datos y el usuario de PostgreSQL habilitado para IAM. Deja la contraseña vacía. En **Access**, selecciona el perfil de AWS SSO o de credenciales compartidas para firmar el token. En una conexión directa sin perfil, el SDK de AWS usa su cadena predeterminada de credenciales.
+
+Para un endpoint privado, selecciona **AWS SSM** en **Access** y usa el puerto de la base de datos como puerto remoto. El perfil de acceso SSM abre el túnel y firma el token, salvo que selecciones otro perfil para la base de datos o indiques `awsProfile` en la URI. DBFlux conecta al puerto local del túnel y usa el endpoint real para firmar el token y verificar el nombre de host TLS. IAM siempre verifica TLS. Selecciona **verify-full** para especificar el archivo de CA de RDS si lo necesitas. El SDK genera un token para cada conexión nueva. El túnel SSM sigue requiriendo la CLI de AWS y el complemento Session Manager.
+
+En modo URI puedes usar el siguiente ejemplo. Omite `awsProfile` si seleccionas un perfil de autenticación de DBFlux. El parámetro opcional `awsRegion` indica la región de la base de datos. Si se omite, DBFlux busca la región en el nombre de host estándar de RDS, después en el perfil de autenticación seleccionado y, por último, en la cadena de regiones del SDK de AWS.
+
+```text
+postgresql://reader@instance.example.us-east-1.rds.amazonaws.com:5432/app?dbfluxAuth=rds-iam&awsRegion=us-east-1&sslrootcert=/path/to/rds-ca-bundle.pem
+```
+
+### MongoDB Atlas con AWS IAM
+
+En una compilación compatible con MongoDB y AWS, selecciona **Connection URI** y acceso **Direct**. En **Access**, elige un perfil de AWS SSO o de credenciales compartidas, o deja el perfil vacío para usar la cadena de credenciales predeterminada del SDK de AWS. Deja vacíos el usuario y la contraseña. El controlador obtiene credenciales vigentes cada vez que se autentica.
+
+```text
+mongodb+srv://cluster.example.com/app?authMechanism=MONGODB-AWS&authSource=%24external&readPreference=secondaryPreferred
+```
+
+Las conexiones SRV usan TLS verificado de forma predeterminada. Para una lista de servidores `mongodb://`, incluye `tls=true`. Mantén el modo URI para conservar el mecanismo de autenticación y la preferencia de lectura. MongoDB IAM no admite acceso mediante SSH, proxy ni SSM.
+
 ### Crear un perfil AWS SSO
 
 El formulario está guiado por el provider. Para AWS SSO rellenas:
@@ -256,7 +287,7 @@ DBFlux abre un modal de login:
 
 ### Seleccionar un Auth Profile por conexión
 
-- **Modo Direct** — el Auth Profile es *opcional*. Se usa solo para resolver
+- **Modo Direct** — el Auth Profile es *opcional*. Se usa para autenticarse en MongoDB Atlas, firmar tokens de RDS IAM o resolver
   fuentes de valores Secret/Parameter/Auth (siguiente sección).
 - **Modo SSM** — el Auth Profile es **obligatorio**.
 - Si algún campo usa una fuente de valores Secret/Parameter cuyo provider es un
@@ -456,6 +487,32 @@ rutas, así que escribe la ruta absoluta ya expandida.
 
 ---
 
+## Importar un paquete de conexiones
+
+**Import connections** en el Connection Manager lee un archivo de paquete de
+conexiones. Un paquete puede incluir hooks y referencias de valores, y ambos
+actúan en tu máquina al conectar, así que la vista previa de la importación los
+lista antes de guardar nada:
+
+- Los **hooks** se listan por conexión con su fase y el comando y los argumentos
+  que ejecutan (o el script o el código Lua). Si el script o el código Lua de un
+  hook está en un archivo, la vista previa muestra la ruta del archivo, no su
+  contenido: abre ese archivo y léelo antes de activar el hook. Un hook de un
+  paquete siempre se importa **desactivado**, diga lo que diga el paquete. No se
+  ejecuta nada hasta que lo leas y lo actives en la pestaña Hooks de la
+  conexión.
+- Las **referencias de valores** se listan por conexión con el campo que
+  rellenan, su origen (`env`, `file`, `dotenv`, `secret`, `parameter`, `auth` o
+  `literal`) y lo que leen: la variable, la ruta del archivo, la clave de dotenv
+  o el proveedor y el localizador. Al conectar, cada una se lee en esta máquina,
+  y la referencia que rellena la contraseña se envía al host que usa la
+  conexión, que la vista previa muestra cuando el paquete lo fija.
+
+Importa solo paquetes de personas de confianza y lee la vista previa antes de
+continuar.
+
+---
+
 ## Modo formulario vs. URI directa
 
 La mayoría de los drivers relacionales te permiten indicar los detalles de
@@ -470,9 +527,7 @@ interruptor **Use URI** en la pestaña Main alterna entre ambos.
   campos.
 - Una contraseña embebida en una URI se extrae y se guarda por separado (en el
   keyring al guardarla), no se conserva en el texto de la URI.
-- Al conectar a través de un túnel SSH/proxy/SSM, DBFlux siempre usa la
-  configuración basada en campos (reescrita a `127.0.0.1:<local port>`), incluso
-  si escribiste una URI.
+- En conexiones por túnel SSH, proxy o SSM, DBFlux usa los campos con el destino local del túnel. Con RDS IAM por SSM conserva el endpoint original de la URI o los campos para firmar el token y verificar TLS, y usa el puerto local solo para abrir el socket.
 
 ---
 
@@ -502,6 +557,8 @@ interruptor **Use URI** en la pestaña Main alterna entre ambos.
 
 - [Primeros pasos](GETTING_STARTED.md) — el flujo básico de conectar/consultar/resultados.
 - [Settings & Hooks](SETTINGS.md) — gestión de perfiles SSH/proxy/auth y hooks.
+- [Entornos y reglas de seguridad](ENVIRONMENTS.md) — entornos, etiquetas y las reglas que controlan los cambios.
 - [Datos y privacidad](PRIVACY.md#tus-datos-en-este-equipo) — dónde se almacenan las
   credenciales y los datos.
+- [Diagnóstico de conexión](CONNECTION_DIAGNOSTICS.md) — un informe paso a paso de por qué falla una conexión.
 - [RPC Services](RPC_SERVICES_CONFIG.md) — drivers externos y auth providers.

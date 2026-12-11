@@ -36,6 +36,10 @@ use serde_json::{Value, json};
 use tokio::sync::RwLock;
 
 mod core_flows;
+#[cfg(unix)]
+mod daemon_isolation;
+#[cfg(unix)]
+mod daemon_socket;
 mod default_method_contracts;
 mod not_found_hints;
 mod root_sections;
@@ -43,6 +47,8 @@ mod select_data_column_check;
 mod select_data_joins;
 mod select_data_pseudo_columns;
 mod sqlite_name_resolution;
+#[cfg(unix)]
+mod t3a_probes;
 mod wait_for_approval;
 
 /// Actor id every call in this file runs as.
@@ -278,8 +284,10 @@ fn build_state(
         connection_cache: Arc::new(RwLock::new(ConnectionCache::new())),
         connection_setup_lock: Arc::new(tokio::sync::Mutex::new(std::collections::HashMap::new())),
         detached_processes: Arc::new(dbflux_mcp_server::state::DetachedProcessRegistry::new()),
+        closing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         secret_manager: Arc::new(SecretManager::new(Box::new(NoopSecretStore))),
         mcp_enabled_by_default: true,
+        hooks_enabled: true,
         profile_store_path: None,
     }
 }
@@ -298,7 +306,7 @@ fn build_runtime(connection_id: Option<&str>, role: &str) -> McpRuntime {
         dbflux_audit::AuditService::new_sqlite(&audit_path).expect("create the audit database");
     let mut runtime = McpRuntime::new(
         audit_service,
-        Box::new(dbflux_approval::InMemoryPendingExecutionStore::default()),
+        Arc::new(dbflux_approval::InMemoryPendingExecutionStore::default()),
     );
 
     for builtin_role in builtin_roles() {

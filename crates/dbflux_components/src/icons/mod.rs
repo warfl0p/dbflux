@@ -97,6 +97,7 @@ app_icons! {
     Hash => "icons/ui/hash.svg",
     Lock => "icons/ui/lock.svg",
     Layers => "icons/ui/layers.svg",
+    Workflow => "icons/ui/workflow.svg",
     Keyboard => "icons/ui/keyboard.svg",
     FingerprintPattern => "icons/ui/fingerprint-pattern.svg",
     Maximize2 => "icons/ui/maximize-2.svg",

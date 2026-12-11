@@ -11,6 +11,7 @@ pub mod settings;
 pub mod ssh_host_picker;
 pub mod ssh_shared;
 
+mod environment_labels;
 pub mod keyboard_coverage;
 mod labels;
 mod style_guardrails;

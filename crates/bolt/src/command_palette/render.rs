@@ -21,6 +21,15 @@ where
             return div().into_any_element();
         }
 
+        let shown: Vec<usize> = self
+            .filtered
+            .iter()
+            .skip(self.scroll_offset)
+            .take(VISIBLE_ITEMS)
+            .map(|filtered| filtered.index)
+            .collect();
+        self.cache_keycaps(&shown);
+
         let theme = cx.theme();
 
         // The list shows a window of VISIBLE_ITEMS rows; the thumb shows
@@ -63,11 +72,17 @@ where
                         .map(|previous| self.items[previous.index].section())
                         != Some(section);
                 let is_selected = display_idx == self.selected_index;
+                let keycaps = self
+                    .keycap_cache
+                    .get(filtered.index)
+                    .and_then(Option::as_deref)
+                    .unwrap_or_default();
 
                 let row = self
                     .render_palette_item(
                         display_idx,
                         item,
+                        keycaps,
                         is_selected,
                         starts_section.then(|| section.label(cx)),
                         cx,
@@ -143,6 +158,7 @@ where
             .child(
                 div()
                     .id("command-palette-container")
+                    .debug_selector(|| "command-palette-container".to_string())
                     .relative()
                     .w(PaletteMetrics::WIDTH)
                     .max_w_full()
@@ -198,8 +214,10 @@ where
                                         ),
                                 )
                             }),
-                    ),
+                    )
+                    .pop_in("command-palette-container-enter"),
             )
+            .scrim_in("command-palette-overlay-enter")
             .into_any_element()
     }
 }

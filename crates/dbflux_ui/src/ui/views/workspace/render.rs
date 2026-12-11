@@ -9,6 +9,7 @@ use dbflux_components::tokens::{
     ChromeColors, Feedback, IslandMetrics, MenuMetrics, ShellMetrics, TabMetrics,
 };
 use dbflux_ui_document::DocumentSidePanel;
+use gpui::StyleRefinement;
 use gpui_component::resizable::ResizablePanel;
 
 /// Schedules `run` at the end of the current effect cycle instead of running
@@ -45,7 +46,7 @@ fn palette_command_focuses_a_popover(command_id: &str) -> bool {
 /// command, leaving the closed palette's input, but must not take it again
 /// afterwards: that refocus would pull the keys away from the picker.
 fn palette_command_opens_a_picker(command_id: &str) -> bool {
-    command_id == "insert_snippet"
+    matches!(command_id, "insert_snippet" | "schema_find_table")
 }
 
 impl Workspace {
@@ -62,6 +63,26 @@ impl Workspace {
     ) -> Option<AnyElement> {
         self.tab_manager
             .update(cx, |mgr, cx| mgr.render_active(window, cx))
+    }
+}
+
+/// The layout box of a cached overlay view: the whole parent, out of flow.
+/// A cached view is laid out from this style instead of being measured from
+/// its content.
+fn overlay_cache_style() -> StyleRefinement {
+    StyleRefinement::default().absolute().inset_0()
+}
+
+/// An overlay that draws nothing while closed: replayed from the view cache
+/// until it opens. An open overlay is not cached, because its root is
+/// `absolute().inset_0()`, and a cached view lays its root out as a layout
+/// root, where those insets have no parent to stretch to and the overlay
+/// shrinks to its content.
+fn overlay_view<V: Render>(overlay: Entity<V>, open: bool) -> AnyElement {
+    if open {
+        overlay.into_any_element()
+    } else {
+        overlay.cached(overlay_cache_style()).into_any_element()
     }
 }
 
@@ -325,7 +346,11 @@ impl Render for Workspace {
             deferred(self.toast_host.clone())
                 .with_priority(super::notifications::TOAST_LAYER_PRIORITY)
         });
+        let shutdown_active = self.app_state.read(cx).shutdown_phase().is_active();
         let command_palette = self.command_palette.clone();
+        let command_palette_open = command_palette.read(cx).is_visible();
+        let sql_preview_open = self.sql_preview_modal.read(cx).is_visible();
+        let login_modal_open = self.login_modal.read(cx).is_visible();
         let login_modal = self.login_modal.clone();
         let sso_wizard = self.sso_wizard.clone();
 
@@ -383,6 +408,11 @@ impl Render for Workspace {
             px(0.0)
         };
         let rail = self.render_rail(cx).into_any_element();
+        let key_hints_overlay = self
+            .key_hints_document_slot
+            .clone()
+            .cached(overlay_cache_style());
+        let key_hints_bar = self.key_hints_bar_slot.clone();
 
         let document_area = if has_tabs {
             div()
@@ -430,6 +460,7 @@ impl Render for Workspace {
                     .child(
                         div()
                             .id("document-area")
+                            .relative()
                             .flex()
                             .flex_col()
                             .size_full()
@@ -457,7 +488,8 @@ impl Render for Workspace {
                                     }
                                 }),
                             )
-                            .child(document_area),
+                            .child(document_area)
+                            .child(key_hints_overlay),
                     ),
             )
             .when(tasks_expanded, |panels| {
@@ -768,6 +800,7 @@ impl Render for Workspace {
             }))
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_col()
                     .size_full()
@@ -807,6 +840,9 @@ impl Render for Workspace {
                                             }
                                         }),
                                     )
+                                    // Not cached: a cached view that re-renders makes every
+                                    // cached view below it render too, so cached tree rows
+                                    // would all miss whenever one row notified (S12).
                                     .child(div().flex_1().min_h_0().child(sidebar_dock)),
                             )
                             .child(document_island)
@@ -817,13 +853,24 @@ impl Render for Workspace {
                             )
                             .when(inspector_open, |body| body.child(inspector_entity.clone())),
                     )
-                    .child(status_bar),
+                    .child(status_bar)
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom(ShellMetrics::STATUS_BAR_HEIGHT.to_pixels(window.rem_size()))
+                            .child(key_hints_bar),
+                    ),
             )
             .children(self.render_notifications_popover(window, cx))
-            .child(command_palette)
-            .child(self.sql_preview_modal.clone())
-            .child(login_modal)
-            .child(sso_wizard)
+            .child(overlay_view(command_palette, command_palette_open))
+            .child(overlay_view(
+                self.sql_preview_modal.clone(),
+                sql_preview_open,
+            ))
+            .child(overlay_view(login_modal, login_modal_open))
+            .child(sso_wizard.cached(StyleRefinement::default().size_full()))
             // S8 modals — rendered as full-screen overlays using the shared `Modal` chrome.
             .when(self.modal_delete_connection.read(cx).is_visible(), |root| {
                 root.child(self.modal_delete_connection.clone())
@@ -902,7 +949,7 @@ impl Render for Workspace {
                 )
             })
             // Shutdown overlay (rendered above everything during shutdown)
-            .child(self.shutdown_overlay.clone())
+            .child(overlay_view(self.shutdown_overlay.clone(), shutdown_active))
             .when(child_picker_open, |root| {
                 let sidebar_entity = self.sidebar.clone();
                 let focus_handle = self

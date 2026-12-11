@@ -42,6 +42,17 @@ Every audit event is an `EventRecord` (`dbflux_core/src/observability/types.rs`)
 | `session_id` | `Option<String>` | Session correlation ID |
 | `correlation_id` | `Option<String>` | Cross-component correlation ID |
 
+### Environment in `details_json`
+
+Events about a connection or a query record the connection's environment in
+`details_json`: `environment` (`development`, `staging`, `production` or
+`custom:<id>`) and `environment_name`. When an environment safety rule or the
+connection's own rule changed what happened, the event also has
+`environment_rule` (such as `read_only`) and `environment_decision` (`warn`,
+`confirm_typed`, `require_approval` or `refuse`). A connection with no
+environment and no applied rule adds nothing. See
+[Environments and safety rules](ENVIRONMENTS.md#audit).
+
 ### Event Categories
 
 | Category | String | What it captures |
@@ -83,6 +94,17 @@ Validation is enforced by `AuditService::validate_event()` before storage:
 | `ObjectStorage` | `connection_id`, `object_type`, `object_id` |
 | `SecretStore` | `connection_id`, `object_type` (store id), `object_id` (secret name) |
 | `Governance`, `System` | No additional fields |
+
+### MCP execution target
+
+The `mcp_tool_execute`, `mcp_tool_execute_failed`, `script_execute` and `script_execute_failed` events of the tools below record what the call acted on in `details_json`, next to `content_count`. The fields are present on failed executions too.
+
+| Tool | `details_json` fields |
+|------|-----------------------|
+| `execute_script` | `path` (relative to the scripts root) and `content_sha256`, the SHA-256 of the exact script content that ran |
+| `run_root_section_action` | `section_id`, `item_id` and `action_id` |
+
+`content_sha256` is the plain 64-character lowercase hex digest. The redaction below exempts exactly that value under that key, so it stays readable; any other long hex string is still redacted. The same hash is part of what a person approves for `execute_script`: rewriting the script after an approval makes the next call a new pending execution.
 
 ## Privacy and Redaction
 

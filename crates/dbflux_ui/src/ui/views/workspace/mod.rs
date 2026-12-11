@@ -18,6 +18,7 @@ pub use inspector::{WorkspaceInspector, WorkspaceInspectorEvent};
 pub(crate) use shell::brand_tile;
 
 use crate::app::{AppStateChanged, AppStateEntity};
+use bolt::key_hints::{KeyHintSlot, KeyHints, KeyHintsView};
 use dbflux_components;
 use dbflux_core::observability::actions::CONFIG_CHANGE;
 use dbflux_ui_base::app_state_entity::{
@@ -69,6 +70,29 @@ use gpui_component::ActiveTheme;
 use gpui_component::Root;
 use gpui_component::resizable::{resizable_panel, v_resizable};
 use std::path::PathBuf;
+
+/// Whether a default palette command is listed now. The Schema entries
+/// follow the active diagram (06: the edit commands are hidden in View mode);
+/// Design schema… needs a connection whose database can be designed.
+fn palette_command_applies(
+    id: &str,
+    diagram: Option<&dbflux_ui_document::schema_viz::palette::SchemaPaletteContext>,
+    can_design: bool,
+) -> bool {
+    match id {
+        "schema_design" => can_design,
+        "schema_toggle_edit"
+        | "schema_find_table"
+        | "schema_add_table"
+        | "schema_add_column"
+        | "schema_foreign_key"
+        | "schema_rename_table"
+        | "schema_review_changes"
+        | "schema_apply_changes"
+        | "schema_discard_changes" => diagram.is_some_and(|diagram| diagram.shows(id)),
+        _ => true,
+    }
+}
 
 /// Extract resource items from a schema snapshot into a palette item list.
 ///
@@ -352,6 +376,11 @@ pub struct Workspace {
     workspace_inspector: Entity<inspector::WorkspaceInspector>,
     _workspace_inspector_subscription: Subscription,
 
+    /// The window's key hints (which-key), observed so every visibility
+    /// change re-renders the workspace.
+    key_hints_document_slot: Entity<KeyHintsView>,
+    key_hints_bar_slot: Entity<KeyHintsView>,
+
     /// S8 modals — rendered as full-screen overlays via `Modal`.
     modal_delete_connection: Entity<crate::ui::overlays::modals::ModalDeleteConnection>,
     /// "Active query running" prompt shown before a disconnect or quit that
@@ -426,6 +455,12 @@ pub struct Workspace {
     /// Poll of the approval queue that raises those alerts.
     #[cfg(feature = "mcp")]
     _approval_alert_task: Option<Task<()>>,
+    /// The poll's queue read while one is in flight, which makes the next
+    /// tick skip instead of queueing a second read.
+    #[cfg(feature = "mcp")]
+    approval_poll_read: Option<Task<()>>,
+    #[cfg(feature = "mcp")]
+    approval_poll_in_flight: bool,
     #[cfg(feature = "telemetry")]
     _telemetry_task: Option<Task<()>>,
     #[cfg(feature = "telemetry")]
@@ -436,6 +471,11 @@ pub struct Workspace {
     ///
     /// Fields: `(provider_name, profile_name, url)`.
     pending_login_modal_open: Option<(String, String, Option<String>)>,
+
+    /// Metric panels whose chart and panel writes have not settled, keyed by
+    /// dashboard and metric identity. A second request for the same metric
+    /// is refused like one the dashboard already shows.
+    pending_metric_panels: std::rc::Rc<std::cell::RefCell<std::collections::HashSet<String>>>,
 }
 
 /// The operation the active-query prompt interrupted.
@@ -498,6 +538,11 @@ impl Workspace {
         cx.set_global(AppStateGlobal {
             entity: app_state.clone(),
         });
+        // The access writer starts first so its quit flush runs first: a stored
+        // connection profile hands the tree to the tree writer again, and the
+        // tree writer's own flush then stores it with the new profile in it.
+        dbflux_ui_base::access_writer::persist_access_writes_in_background(&app_state, cx);
+        dbflux_ui_base::tree_writer::persist_connection_tree_in_background(&app_state, cx);
         dbflux_ui_base::app_state_entity::publish_vim_setting(&app_state, cx);
         dbflux_ui_base::app_state_entity::publish_font_settings(&app_state, cx);
         dbflux_ui_base::app_state_entity::publish_scrollbar_setting(&app_state, cx);
@@ -529,6 +574,17 @@ impl Workspace {
         // slow or unmounted folder never delays the window.
         rescan_scripts_in_background(&app_state, cx);
 
+        // Fills the saved document queries cache once, in the background; the
+        // rail lists it as empty until then. Later windows find it requested.
+        dbflux_ui_base::saved_document_queries::warm(&app_state, cx);
+
+        // Same for the snippets: completion and the picker read an empty list
+        // until the cache lands, and a failure is only logged here because
+        // nothing the user did asked for it.
+        dbflux_ui_base::snippets::warm(&app_state, cx, |error, _| {
+            log::warn!("snippets could not be loaded at startup: {error}");
+        });
+
         let sidebar = cx.new(|cx| Sidebar::new(app_state.clone(), window, cx));
         let sidebar_dock = cx.new(|cx| SidebarDock::new(sidebar.clone(), cx));
         let tasks_panel = cx.new(|cx| TasksPanel::new(app_state.clone(), window, cx));
@@ -548,6 +604,16 @@ impl Workspace {
             cx.new(|cx| crate::ui::overlays::updates::WhatsNewDialog::new(app_state.clone(), cx));
         let welcome_dialog =
             cx.new(|cx| crate::ui::overlays::updates::WelcomeDialog::new(app_state.clone(), cx));
+
+        let key_hints = cx.new(|cx| KeyHints::new(window, cx));
+        let key_hints_document_slot = {
+            let hints = key_hints.clone();
+            cx.new(|cx| KeyHintsView::new(hints, KeyHintSlot::Document, cx))
+        };
+        let key_hints_bar_slot = {
+            let hints = key_hints.clone();
+            cx.new(|cx| KeyHintsView::new(hints, KeyHintSlot::Bar, cx))
+        };
 
         #[cfg(feature = "telemetry")]
         cx.subscribe(
@@ -819,6 +885,14 @@ impl Workspace {
             window,
             |this, _, event: &OpenAuditRequested, window, cx| {
                 this.open_audit_viewer_with_correlation(event.0, window, cx);
+            },
+        )
+        .detach();
+
+        cx.subscribe(
+            &app_state,
+            |this, _, event: &dbflux_ui_base::OpenDiagnosticsRequested, cx| {
+                this.open_connection_manager_for_edit(event.profile_id, true, cx);
             },
         )
         .detach();
@@ -1204,6 +1278,34 @@ impl Workspace {
                 } => {
                     this.open_global_schema_viz_document(*profile_id, database.clone(), window, cx);
                 }
+                SidebarEvent::EditTableStructure {
+                    profile_id,
+                    database,
+                    schema,
+                    table,
+                } => {
+                    this.open_schema_designer(
+                        *profile_id,
+                        database.clone(),
+                        Some(schema.clone()),
+                        Some(table.clone()),
+                        window,
+                        cx,
+                    );
+                }
+                SidebarEvent::DesignSchema {
+                    profile_id,
+                    database,
+                } => {
+                    this.open_schema_designer(
+                        *profile_id,
+                        Some(database.clone()),
+                        None,
+                        None,
+                        window,
+                        cx,
+                    );
+                }
                 SidebarEvent::OpenConsole {
                     profile_id,
                     database,
@@ -1558,7 +1660,7 @@ impl Workspace {
                     this.open_connection_manager(cx);
                 }
                 SidebarEvent::RequestEditConnection { profile_id } => {
-                    this.open_connection_manager_for_edit(*profile_id, cx);
+                    this.open_connection_manager_for_edit(*profile_id, false, cx);
                 }
                 SidebarEvent::RequestOpenConnectionManagerInFolder { folder_id } => {
                     this.open_connection_manager_in_folder(*folder_id, cx);
@@ -1699,7 +1801,9 @@ impl Workspace {
                         this.workspace_inspector.update(cx, |insp, cx| {
                             insp.open_with(content.clone(), title.clone(), *content_has_header, cx);
                             insp.set_content_min_width(
-                                dbflux_ui_document::inspector_min_width(content),
+                                dbflux_ui_document::inspector_min_width(content).or_else(|| {
+                                    dbflux_ui_document::schema_viz::inspector_min_width(content)
+                                }),
                                 cx,
                             );
                         });
@@ -1759,6 +1863,12 @@ impl Workspace {
                         connection_id,
                     } => {
                         this.open_chart_from_query(query.clone(), *connection_id, window, cx);
+                    }
+                    TabManagerEvent::SchemaChanged {
+                        profile_id,
+                        database,
+                    } => {
+                        this.refresh_schema_after_change(*profile_id, database.clone(), cx);
                     }
                     TabManagerEvent::OpenReferencedRow { target } => {
                         this.open_table_at_referenced_row(target.clone(), window, cx);
@@ -1865,6 +1975,8 @@ impl Workspace {
             tab_bar,
             workspace_inspector,
             _workspace_inspector_subscription: workspace_inspector_subscription,
+            key_hints_document_slot,
+            key_hints_bar_slot,
             modal_delete_connection,
             modal_active_query,
             pending_active_query: None,
@@ -1903,11 +2015,16 @@ impl Workspace {
             approval_alerts: approval_alerts::ApprovalAlertTracker::default(),
             #[cfg(feature = "mcp")]
             _approval_alert_task: None,
+            #[cfg(feature = "mcp")]
+            approval_poll_read: None,
+            #[cfg(feature = "mcp")]
+            approval_poll_in_flight: false,
             #[cfg(feature = "telemetry")]
             _telemetry_task: None,
             #[cfg(feature = "telemetry")]
             telemetry_wake: std::rc::Rc::new(TelemetryWake::default()),
             pending_login_modal_open: None,
+            pending_metric_panels: Default::default(),
         };
 
         {
@@ -2118,6 +2235,56 @@ impl Workspace {
                 "format_query",
                 dbflux_i18n::t!("palette.command.format_query.name"),
                 dbflux_i18n::t!("palette.category.editor"),
+            ),
+            PaletteCommand::new(
+                "schema_design",
+                dbflux_i18n::t!("palette.command.schema_design.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_toggle_edit",
+                dbflux_i18n::t!("palette.command.schema_toggle_edit.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_add_table",
+                dbflux_i18n::t!("palette.command.schema_add_table.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_add_column",
+                dbflux_i18n::t!("palette.command.schema_add_column.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_foreign_key",
+                dbflux_i18n::t!("palette.command.schema_foreign_key.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_rename_table",
+                dbflux_i18n::t!("palette.command.schema_rename_table.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_find_table",
+                dbflux_i18n::t!("palette.command.schema_find_table.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_review_changes",
+                dbflux_i18n::t!("palette.command.schema_review_changes.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_apply_changes",
+                dbflux_i18n::t!("palette.command.schema_apply_changes.name"),
+                dbflux_i18n::t!("palette.category.schema"),
+            ),
+            PaletteCommand::new(
+                "schema_discard_changes",
+                dbflux_i18n::t!("palette.command.schema_discard_changes.name"),
+                dbflux_i18n::t!("palette.category.schema"),
             ),
             PaletteCommand::new(
                 "insert_snippet",
@@ -2697,10 +2864,23 @@ impl Workspace {
         });
     }
 
+    /// What the palette reads from the active tab when it is a schema diagram.
+    fn active_schema_palette_context(
+        &self,
+        cx: &App,
+    ) -> Option<dbflux_ui_document::schema_viz::palette::SchemaPaletteContext> {
+        let id = self.tab_manager.read(cx).active_id()?;
+        let document = dbflux_ui_document::schema_viz::schema_viz_document(id, cx)?;
+        Some(document.read(cx).palette_context())
+    }
+
     /// Build the palette item list from current app state.
     fn build_palette_items(&self, cx: &Context<Self>) -> Vec<PaletteItem> {
+        let schema_context = self.active_schema_palette_context(cx);
+        let can_design = self.schema_design_target(cx).is_some();
         let mut items: Vec<PaletteItem> = Self::default_commands()
             .into_iter()
+            .filter(|cmd| palette_command_applies(cmd.id, schema_context.as_ref(), can_design))
             .map(|cmd| cmd.into())
             .collect();
 
