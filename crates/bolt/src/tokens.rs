@@ -854,6 +854,17 @@ impl SyntaxColors {
 pub struct RowColors;
 
 impl RowColors {
+    /// Numeric values in the data grid: an orange of the grid's own, apart
+    /// from the editor's syntax colors. Darker in the light theme so it
+    /// reads on white.
+    pub fn number(theme: &gpui_component::Theme) -> Hsla {
+        if theme.is_dark() {
+            rgb(0xF78C6C).into()
+        } else {
+            rgb(0xB5531F).into()
+        }
+    }
+
     /// Even-row alternating tint — delegates to the theme's built-in `table_even`.
     pub fn even(theme: &gpui_component::Theme) -> Hsla {
         theme.table_even

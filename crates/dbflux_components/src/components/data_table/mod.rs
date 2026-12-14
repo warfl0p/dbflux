@@ -10,6 +10,7 @@ pub mod source;
 mod state;
 mod table;
 mod theme;
+mod type_icon;
 
 pub use annotation::HeaderAnnotation;
 pub use document::{ColumnGroupHeader, DocumentColumnHeader, DocumentPresentation, GroupSpan};

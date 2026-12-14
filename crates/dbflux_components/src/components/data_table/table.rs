@@ -14,6 +14,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px, uniform_list,
 };
 use gpui_component::scroll::{Scrollbar, ScrollbarMode};
+use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme, Sizable};
 
 use super::document::DocumentPresentation;
@@ -22,6 +23,7 @@ use super::selection::CellCoord;
 use super::source::GridRowSource;
 use super::state::DataTableState;
 use super::theme::{CELL_PADDING_X, ROW_NUMBER_WIDTH, SCROLLBAR_WIDTH};
+use super::type_icon::column_type_icon;
 // The row list and cell painter moved to `bolt::components::grid`; the old
 // in-file names are the re-exported Bolt API.
 use bolt::components::grid::{
@@ -757,8 +759,7 @@ impl DataTable {
         let sort = state.sort();
         let font_size = fonts::grid_font_size(cx);
         let type_font_size = fonts::grid_type_font_size(cx);
-        // One text line of the header's name row; the type wraps below it,
-        // out of sight, when it does not fit.
+        // One text line of the header's name row.
         let header_line = font_size * HEADER_LINE_RATIO;
         let type_color = theme.muted_foreground.opacity(HEADER_TYPE_ALPHA);
         let column_widths = state.column_widths();
@@ -793,6 +794,7 @@ impl DataTable {
                 };
 
                 let type_label: SharedString = col_spec.type_name.clone().into();
+                let type_icon = column_type_icon(col_spec);
                 let annotation = state.header_annotation(col_ix).cloned();
 
                 let state_for_click = state_entity.clone();
@@ -844,46 +846,36 @@ impl DataTable {
                     .when_some(key_icon, |d, (icon, color)| {
                         d.child(Icon::new(icon).size(GridMetrics::HEADER_ICON).color(color))
                     })
-                    // Column name — primary affordance, never shrinks. It
-                    // pushes the (secondary) type label out of the cell before
-                    // its own characters get truncated.
-                    // Name and type share one wrapping line clipped to its
-                    // own height: when the type does not fit after the name
-                    // it wraps out of sight whole, instead of showing a
-                    // truncated "INTEG…".
+                    // The type as an icon before the name, its text in a
+                    // tooltip, so a column is no wider than its name.
+                    .when_some(type_icon, |d, icon| {
+                        d.child(
+                            div()
+                                .id(("header-type", col_ix))
+                                .flex_shrink_0()
+                                .child(
+                                    Icon::new(icon)
+                                        .size(GridMetrics::HEADER_ICON)
+                                        .color(type_color),
+                                )
+                                .tooltip(move |window, cx| {
+                                    Tooltip::new(type_label.clone()).build(window, cx)
+                                }),
+                        )
+                    })
                     .child(
                         div()
                             .min_w_0()
                             .flex_1()
-                            .flex()
-                            .flex_wrap()
-                            .items_baseline()
-                            .gap_x(GridMetrics::HEADER_GAP)
                             .h(header_line)
+                            .flex()
+                            .items_center()
                             .overflow_hidden()
-                            .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .whitespace_nowrap()
-                                    .text_size(font_size)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(theme.muted_foreground)
-                                    .child(SharedString::from(col_spec.title.clone())),
-                            )
-                            .when_some(
-                                (!type_label.is_empty()).then_some(type_label),
-                                |d, label| {
-                                    d.child(
-                                        div()
-                                            .flex_shrink_0()
-                                            .whitespace_nowrap()
-                                            .font_family(fonts::grid_family(cx))
-                                            .text_size(type_font_size)
-                                            .text_color(type_color)
-                                            .child(label),
-                                    )
-                                },
-                            ),
+                            .whitespace_nowrap()
+                            .text_size(font_size)
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme.muted_foreground)
+                            .child(SharedString::from(col_spec.title.clone())),
                     )
                     .when(state.is_sortable(), |d| {
                         d.child(sort_button(&state_entity, col_ix, sort_direction, theme))
@@ -1214,8 +1206,9 @@ impl DataTable {
             "table-rows",
             row_count,
             move |visible_range: Range<usize>, _window: &mut Window, cx: &mut App| {
-                // NULL is faint italic in the grid, not the syntax null color.
-                let null_color = cx.theme().muted_foreground;
+                // NULL is faint italic in the grid, darker than muted text so
+                // it falls back behind the data; not the syntax null color.
+                let null_color = cx.theme().muted_foreground.opacity(NULL_ALPHA);
                 let font_size = fonts::grid_font_size(cx);
                 let row_height = fonts::grid_row_height(cx);
                 let nested_icon = fonts::grid_px(cx, CollectionMetrics::NESTED_ICON);
@@ -1295,6 +1288,8 @@ impl DataTable {
                     braces_icon: AppIcon::Braces.into(),
                     chevron_icon: AppIcon::ChevronRight.into(),
                     reference_icon: AppIcon::Crosshair.into(),
+                    true_icon: AppIcon::Check.into(),
+                    false_icon: AppIcon::X.into(),
                     on_row_number_click: Some({
                         let state = state_entity.clone();
                         Arc::new(
@@ -1376,8 +1371,11 @@ impl DataTable {
 const HEADER_CELL_GROUP: &str = "grid-header-cell";
 /// Height of the header's name line as a multiple of the grid font size.
 const HEADER_LINE_RATIO: f32 = 1.5;
-/// The type after a column name is fainter than the muted name.
+/// The type icon before a column name is fainter than the muted name.
 const HEADER_TYPE_ALPHA: f32 = 0.7;
+/// NULL draws the muted color at this strength: about #6A6B70 on the dark
+/// document card.
+const NULL_ALPHA: f32 = 0.65;
 
 /// The sort control of a column header: the current direction in the strong
 /// text color, or a muted up-down arrow, shown on hover, while the column is

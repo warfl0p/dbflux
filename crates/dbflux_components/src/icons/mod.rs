@@ -95,6 +95,8 @@ app_icons! {
     Clock => "icons/ui/clock.svg",
     Zap => "icons/ui/zap.svg",
     Hash => "icons/ui/hash.svg",
+    Numbers => "icons/ui/numbers.svg",
+    ToggleRight => "icons/ui/toggle-right.svg",
     Lock => "icons/ui/lock.svg",
     Layers => "icons/ui/layers.svg",
     Workflow => "icons/ui/workflow.svg",

@@ -116,6 +116,9 @@ pub struct GridColors {
     pub row_delete: Hsla,
     /// The unsaved-edit cell wash, as [`RowColors::dirty`] derives it.
     pub cell_dirty: Hsla,
+    /// Numeric values: a grid-only orange, apart from the editor's
+    /// syntax colors.
+    pub number: Hsla,
 }
 
 impl GridColors {
@@ -145,9 +148,14 @@ impl GridColors {
             row_insert: RowColors::insert(theme),
             row_delete: RowColors::delete(theme),
             cell_dirty: RowColors::dirty(theme),
+            number: RowColors::number(theme),
         }
     }
 }
+
+/// How strongly a false cell's cross draws its danger color, so a column of
+/// crosses does not shout over the checks.
+const FALSE_ICON_ALPHA: f32 = 0.8;
 
 /// The host state one row render reads: the facts the data contract does
 /// not carry and the interaction the renderer must not own.
@@ -184,6 +192,10 @@ pub struct GridHost<'a> {
     pub chevron_icon: IconSource,
     /// Icon drawn in the gutter of the reference row.
     pub reference_icon: IconSource,
+    /// Icon a true boolean cell draws in place of its text.
+    pub true_icon: IconSource,
+    /// Icon a false boolean cell draws in place of its text.
+    pub false_icon: IconSource,
 }
 
 /// The paint decisions one cell derives from the [`CellView`] contract plus
@@ -232,6 +244,7 @@ pub fn cell_paint(
             CellTone::Warning => colors.warning,
             CellTone::Danger => colors.danger,
             CellTone::Expression => colors.tint,
+            CellTone::Number => colors.number,
             CellTone::Normal | CellTone::PendingInsert | CellTone::Error => {
                 if is_active {
                     colors.strong
@@ -372,6 +385,23 @@ pub fn render_rows(
                     };
                     let secondary = view.secondary.clone();
                     let has_secondary = secondary.is_some();
+                    // A boolean draws an icon in place of its text; a
+                    // staged edit or a pending delete keeps the text so the
+                    // transition arrow and the strike still read.
+                    let boolean_icon = view
+                        .boolean
+                        .filter(|_| !paint.transition && !is_pending_delete && !has_secondary)
+                        .map(|value| {
+                            if value {
+                                (host.true_icon.clone(), colors.success)
+                            } else {
+                                (
+                                    host.false_icon.clone(),
+                                    colors.danger.opacity(FALSE_ICON_ALPHA),
+                                )
+                            }
+                        });
+                    let draws_text = !has_secondary && boolean_icon.is_none();
 
                     div()
                         .id(("cell", visual_ix * 10000 + col_ix))
@@ -383,6 +413,10 @@ pub fn render_rows(
                         .w(px(width))
                         .px(GridMetrics::CELL_PADDING_X)
                         .overflow_hidden()
+                        // A vertical line between columns, in line with the
+                        // header's dividers, as DBeaver draws its grid.
+                        .border_r_1()
+                        .border_color(colors.border)
                         .cursor_pointer()
                         // Highlight individual dirty cells (like DBeaver).
                         // Uses RowColors::dirty for the background and the
@@ -472,6 +506,7 @@ pub fn render_rows(
                                         CellTone::Warning => colors.warning,
                                         CellTone::Danger => colors.danger,
                                         CellTone::Expression => colors.tint,
+                                        CellTone::Number => colors.number,
                                         CellTone::Normal
                                         | CellTone::PendingInsert
                                         | CellTone::Error => colors.foreground,
@@ -479,7 +514,14 @@ pub fn render_rows(
                                     .child(span.text.to_string()),
                             )
                         })
-                        .when(!has_secondary, |d| {
+                        .when_some(boolean_icon, |d, (icon, color)| {
+                            d.justify_center().child(
+                                div()
+                                    .debug_selector(|| "table-cell-boolean".to_string())
+                                    .child(Icon::new(icon).size(nested_icon).color(color)),
+                            )
+                        })
+                        .when(draws_text, |d| {
                             d.child(
                                 div()
                                     .debug_selector(|| "table-cell-text".to_string())

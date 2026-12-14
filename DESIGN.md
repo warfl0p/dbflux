@@ -248,9 +248,11 @@ flowchart TB
   setting for every query editor. Segmented switches have the same 2 px
   space around and between their 26 px segments, on the hover wash. The
   grid has a 30 px header in the interface font, muted, with the column
-  type after the name only when it fits and a sort arrow only on the sorted
-  column (on hover otherwise); 27 px rows; numbers right-aligned; NULL
-  muted italic.
+  type as a faint icon before the name (the type text in its tooltip) and a
+  sort arrow only on the sorted column (on hover otherwise); 27 px rows with
+  a vertical line between columns, as in DBeaver; numbers right-aligned in
+  the grid's orange; true and false as a green check and a red cross; NULL
+  faint italic. Design: `design/grid-type-icons-dark/`.
 - **Editor top row**: breadcrumb pickers, the environment tag, the plain
   "Saved" / "Unsaved" state (the path in its tooltip), then Explain,
   History and More. There is no Run button: Ctrl+Enter runs, and Run is in

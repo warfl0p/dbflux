@@ -101,6 +101,8 @@ fn cell_view(
         CellTone::Muted
     } else if row_state.is_pending_delete() {
         CellTone::PendingDelete
+    } else if is_number(cell, align) {
+        CellTone::Number
     } else {
         CellTone::Normal
     };
@@ -136,6 +138,13 @@ fn cell_view(
         _ => None,
     };
 
+    // A boolean draws as an icon, except while an edit is staged over it:
+    // then the transition's text says what changes.
+    let boolean = match (&cell.kind, replaced) {
+        (CellKind::Bool(value), None) => Some(*value),
+        _ => None,
+    };
+
     CellView {
         content,
         tone,
@@ -143,6 +152,17 @@ fn cell_view(
         align,
         secondary,
         nested,
+        boolean,
+    }
+}
+
+/// Whether `cell` holds a number: an integer or a float, or the text of a
+/// right-aligned (numeric) column, which carries decimals.
+fn is_number(cell: &CellValue, align: CellAlignment) -> bool {
+    match cell.kind {
+        CellKind::Int(_) | CellKind::Float(_) => true,
+        CellKind::Text(_) => align == CellAlignment::Right,
+        _ => false,
     }
 }
 
@@ -357,13 +377,30 @@ mod tests {
     }
 
     #[test]
+    fn a_boolean_carries_its_value_for_the_icon_and_other_values_do_not() {
+        for (value, expected) in [
+            (Value::Bool(true), Some(true)),
+            (Value::Bool(false), Some(false)),
+            (Value::Int(1), None),
+            (Value::Null, None),
+        ] {
+            let model = model_with(vec![text_spec("v")], vec![vec![CellValue::from(&value)]]);
+            let edits = EditBuffer::new();
+            let source = GridRowSource::new(&model, &edits);
+            let cell = source.cell(0, 0).expect("cell exists");
+
+            assert_eq!(cell.boolean, expected, "{value:?}");
+        }
+    }
+
+    #[test]
     fn int_value_displays_as_the_model_does() {
-        assert_value_draws_as_today(Value::Int(-42), CellTone::Normal);
+        assert_value_draws_as_today(Value::Int(-42), CellTone::Number);
     }
 
     #[test]
     fn float_value_displays_as_the_model_does() {
-        assert_value_draws_as_today(Value::Float(2.5), CellTone::Normal);
+        assert_value_draws_as_today(Value::Float(2.5), CellTone::Number);
     }
 
     #[test]

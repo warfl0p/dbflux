@@ -191,12 +191,9 @@ fn attack_callout(cx: &App) -> Div {
         .min_w_0()
         .py(Spacing::SM)
         .px(Feedback::BANNER_PADDING_X)
-        .child(
-            div().absolute().top_0().left_0().size_full().child(
-                Chamfer::new(ChamferCut::INPUT)
-                    .fill(accent.opacity(Feedback::BANNER_FILL_ALPHA))
-            ),
-        )
+        .child(div().absolute().top_0().left_0().size_full().child(
+            Chamfer::new(ChamferCut::INPUT).fill(accent.opacity(Feedback::BANNER_FILL_ALPHA)),
+        ))
         .child(
             Icon::new(AppIcon::TriangleAlert)
                 .size(Feedback::BANNER_ICON)
@@ -285,10 +282,7 @@ fn host_key_banner_shell(
                 .top_0()
                 .left_0()
                 .size_full()
-                .child(
-                    Chamfer::new(ChamferCut::INPUT)
-                        .fill(field)
-                ),
+                .child(Chamfer::new(ChamferCut::INPUT).fill(field)),
         )
         .child(head)
         .child(

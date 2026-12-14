@@ -27,7 +27,13 @@ use crate::tokens::GridMetrics;
 pub(super) struct GridTextMetrics {
     family: SharedString,
     cell_char_advance: f32,
-    type_char_advance: f32,
+    /// A header icon's width in pixels at the grid's size.
+    header_icon: f32,
+    /// The advance of each printable ASCII character (from `' '`) in the
+    /// header's name font, which is the interface face and wider than the
+    /// data face. Empty in unit tests; names then count in data-face
+    /// characters.
+    header_ascii_advances: Vec<f32>,
 }
 
 impl GridTextMetrics {
@@ -35,9 +41,49 @@ impl GridTextMetrics {
         Self {
             family: fonts::grid_family(cx),
             cell_char_advance: fonts::grid_char_advance(cx),
-            type_char_advance: fonts::grid_type_char_advance(cx),
+            header_icon: f32::from(fonts::grid_px(cx, GridMetrics::HEADER_ICON)),
+            header_ascii_advances: header_ascii_advances(cx),
         }
     }
+
+    /// The width of a header name, in pixels.
+    fn header_name_width(&self, name: &str) -> f32 {
+        name.chars()
+            .map(|character| {
+                (character as usize)
+                    .checked_sub(FIRST_MEASURED_CHAR as usize)
+                    .and_then(|index| self.header_ascii_advances.get(index))
+                    .copied()
+                    .unwrap_or(self.cell_char_advance)
+            })
+            .sum()
+    }
+}
+
+/// The first character [`header_ascii_advances`] measures.
+const FIRST_MEASURED_CHAR: char = ' ';
+
+/// The advances of `' '..='~'` in the header's name font: the interface face
+/// at the grid size, medium weight, as `render_header` draws names.
+fn header_ascii_advances(cx: &App) -> Vec<f32> {
+    let text_system = cx.text_system();
+    let font = gpui::Font {
+        weight: gpui::FontWeight::MEDIUM,
+        ..gpui::font(fonts::ui_family(cx))
+    };
+    let font_id = text_system.resolve_font(&font);
+    let size = fonts::grid_font_size(cx);
+    // A glyph the face cannot measure counts as a data-face character.
+    let fallback = fonts::grid_char_advance(cx);
+
+    (FIRST_MEASURED_CHAR..='~')
+        .map(|character| {
+            text_system
+                .advance(font_id, size, character)
+                .map(|advance| f32::from(advance.width))
+                .unwrap_or(fallback)
+        })
+        .collect()
 }
 
 /// How a model swap treats the state that is scoped to the rows being replaced.
@@ -338,7 +384,7 @@ impl DataTableState {
     }
 
     /// The width a column opens with: wide enough for its header (name, type
-    /// and a key or sort icon) and for the longest value among the first
+    /// icon and a key or sort icon) and for the longest value among the first
     /// `AUTO_WIDTH_SAMPLE_ROWS` rows, so short values are not cut while the
     /// pane has room. Content counts up to `MAX_AUTO_COLUMN_WIDTH`; a header
     /// wider than that still gets its full width.
@@ -352,19 +398,17 @@ impl DataTableState {
         };
 
         let cell_char = metrics.cell_char_advance;
-        let type_char = metrics.type_char_advance;
         let padding = f32::from(CELL_PADDING_X) * 2.0;
         let gap = f32::from(GridMetrics::HEADER_GAP);
+        let icon = gap + metrics.header_icon;
 
-        let type_chars = column.type_name.chars().count();
-        let type_width = if type_chars == 0 {
+        let type_icon_width = if column.type_name.is_empty() {
             0.0
         } else {
-            gap + type_chars as f32 * type_char
+            icon
         };
-        let icon_width = gap + f32::from(GridMetrics::HEADER_ICON);
         let header_width =
-            padding + column.title.chars().count() as f32 * cell_char + type_width + icon_width;
+            padding + metrics.header_name_width(&column.title) + type_icon_width + icon;
 
         let longest_value = model
             .rows
@@ -3197,7 +3241,7 @@ mod tests {
                     super::DataTableState::initial_column_width(
                         &model_of(&["name", "id", "email"], 1),
                         0,
-                        &default_metrics()
+                        &super::GridTextMetrics::current(cx)
                     ),
                     210.0,
                     300.0,
@@ -3227,7 +3271,7 @@ mod tests {
                     super::DataTableState::initial_column_width(
                         &model_of(&["id", "email"], 1),
                         0,
-                        &default_metrics()
+                        &super::GridTextMetrics::current(cx)
                     ),
                     444.0
                 ],
@@ -3259,13 +3303,13 @@ mod tests {
                     super::DataTableState::initial_column_width(
                         &model_of(&["id", "name", "extra"], 1),
                         0,
-                        &default_metrics()
+                        &super::GridTextMetrics::current(cx)
                     ),
                     333.0,
                     super::DataTableState::initial_column_width(
                         &model_of(&["id", "name", "extra"], 1),
                         2,
-                        &default_metrics()
+                        &super::GridTextMetrics::current(cx)
                     ),
                 ],
                 "a column the previous model did not have falls back to the heuristic"
@@ -3403,7 +3447,8 @@ mod tests {
         GridTextMetrics {
             family: crate::typography::AppFonts::MONO.into(),
             cell_char_advance: grid_size * 0.6,
-            type_char_advance: grid_size * 0.84 * 0.6,
+            header_icon: 13.0,
+            header_ascii_advances: Vec::new(),
         }
     }
 

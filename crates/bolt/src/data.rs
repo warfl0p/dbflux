@@ -100,6 +100,9 @@ pub enum CellTone {
     /// A SQL expression the database evaluates (`now()`), as opposed to a
     /// literal value; drawn in the accent color so it never reads as text.
     Expression,
+    /// A numeric value; drawn in the grid's number color so figures stand
+    /// apart from text.
+    Number,
 }
 
 /// How a row stands relative to its data source, as a grid paints it.
@@ -239,6 +242,9 @@ pub struct CellView {
     /// The nested-value marker, if the content summarizes a value the
     /// grid can step into.
     pub nested: Option<NestedMarker>,
+    /// The boolean the cell holds, when it holds one: the renderer draws a
+    /// check or a cross in place of the text.
+    pub boolean: Option<bool>,
 }
 
 impl CellView {
@@ -251,6 +257,7 @@ impl CellView {
             align,
             secondary: None,
             nested: None,
+            boolean: None,
         }
     }
 
@@ -271,6 +278,7 @@ impl CellView {
             align,
             secondary: None,
             nested: None,
+            boolean: None,
         }
     }
 

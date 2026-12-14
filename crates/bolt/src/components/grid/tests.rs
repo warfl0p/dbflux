@@ -766,6 +766,8 @@ mod overflow {
             braces_icon: gpui_component::IconName::ChevronRight.into(),
             chevron_icon: gpui_component::IconName::ChevronRight.into(),
             reference_icon: gpui_component::IconName::ChevronRight.into(),
+            true_icon: gpui_component::IconName::Check.into(),
+            false_icon: gpui_component::IconName::Close.into(),
         };
 
         render_rows(
