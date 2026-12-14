@@ -1,7 +1,0 @@
-{
-  "title": "Data grid: type icons and boolean cells (light)",
-  "brief": "Fork-only. The grid header shows each column's type as an icon before the name instead of text after it, with the full type in a tooltip, so wide results fit. Boolean cells draw a green check or a red x; NULL stays faint italic.",
-  "artboards": [
-    { "file": "01-grid-type-icons.html", "title": "Before and after, states, type icon legend", "tradeoff": "Icons save the width but hide the exact type until hover; the record view and row inspector keep the text.", "width": 1680, "height": 2400 }
-  ]
-}
