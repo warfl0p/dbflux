@@ -409,6 +409,14 @@ pub(super) enum LanguageBinding {
 /// Groups the `InputState` entity and its subscription together with the fields
 /// that track editor-lifecycle concerns: content dirtiness, file path, language,
 /// and the incremental diagnostic refresh debounce.
+/// The inputs of a statement split other than the buffer text.
+#[derive(PartialEq)]
+pub(super) struct StatementsContext {
+    pub(super) language: QueryLanguage,
+    pub(super) options: dbflux_core::SqlSplitOptions,
+    pub(super) gutter_shown: bool,
+}
+
 /// What a document's completion provider was built for; a provider is kept
 /// across `sync_editor_language` calls while this stays the same.
 #[derive(PartialEq)]
@@ -472,6 +480,9 @@ pub(super) struct EditorState {
     /// The completion provider installed by `sync_editor_language` and the
     /// inputs it was built from; `None` until the first sync.
     pub(super) completion_provider: Option<(CompletionProviderKey, Rc<QueryCompletionProvider>)>,
+    /// What the last statement split depended on besides the text; see
+    /// `refresh_statements_if_context_changed`.
+    pub(super) statements_context: Option<StatementsContext>,
     /// Byte ranges of the buffer's statements from the language's statement
     /// splitter, refreshed on every edit. `None` when the language has no
     /// splitter, which also hides the statement gutter.
@@ -1249,7 +1260,7 @@ impl CodeDocument {
             this.try_fetch_pending_routine_definition(cx);
             this.sync_vim_setting(cx);
             // The blank-line delimiter setting changes where statements end.
-            this.refresh_statements(cx);
+            this.refresh_statements_if_context_changed(cx);
         });
 
         let refresh_policy = default_refresh;
@@ -1292,6 +1303,7 @@ impl CodeDocument {
                 last_completion_generation: 0,
                 cached_effective_language: query_language.clone(),
                 completion_provider: None,
+                statements_context: None,
                 language_binding,
                 query_language,
                 statement_ranges: None,
