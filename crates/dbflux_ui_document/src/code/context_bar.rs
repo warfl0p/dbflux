@@ -273,20 +273,48 @@ impl CodeDocument {
         self.editor.cached_comment_prefix = editor_profile.comment_prefix;
         self.editor.cached_effective_language = query_language.clone();
 
-        let query_completion = QueryCompletionProvider::new(
-            query_language,
-            self.app_state.clone(),
+        // `AppStateChanged` reaches here often. A new provider means a new
+        // tree-sitter parser, empty prefetch sets and a cold catalog cache, so
+        // keep the current one while its inputs match; its catalog cache
+        // notices schema changes by itself. The connection's address tells a
+        // reconnect apart from the same session.
+        let connection_address = connection_id.and_then(|id| {
+            self.app_state
+                .read(cx)
+                .connections()
+                .get(&id)
+                .map(|connected| Arc::as_ptr(&connected.connection) as *const () as usize)
+        });
+        let provider_key = CompletionProviderKey {
+            query_language: query_language.clone(),
             connection_id,
-            self.source.exec_ctx.database.clone(),
-            self.source.exec_ctx.schema.clone(),
-            self.editor.completion_query_generation.clone(),
-            self.editor.catalog_names.clone(),
-        )
-        .with_snippets(self.editor.snippet_offers.clone());
+            connection_address,
+            database: self.source.exec_ctx.database.clone(),
+            schema: self.source.exec_ctx.schema.clone(),
+        };
+        let query_completion = match &self.editor.completion_provider {
+            Some((key, provider)) if *key == provider_key => provider.clone(),
+            _ => {
+                let provider = Rc::new(
+                    QueryCompletionProvider::new(
+                        query_language,
+                        self.app_state.clone(),
+                        connection_id,
+                        self.source.exec_ctx.database.clone(),
+                        self.source.exec_ctx.schema.clone(),
+                        self.editor.completion_query_generation.clone(),
+                        self.editor.catalog_names.clone(),
+                    )
+                    .with_snippets(self.editor.snippet_offers.clone()),
+                );
+                self.editor.completion_provider = Some((provider_key, provider.clone()));
+                provider
+            }
+        };
         // The schema list arrives with the connection, not with the first
         // completion, so the highlighter learns it here.
         let catalog_names_changed = query_completion.refresh_catalog_names(cx);
-        let completion_provider: Rc<dyn CompletionProvider> = Rc::new(query_completion);
+        let completion_provider: Rc<dyn CompletionProvider> = query_completion;
         let code_action_provider: Rc<dyn CodeActionProvider> = Rc::new(SqlCodeActionProvider::new(
             self.app_state.clone(),
             connection_id,

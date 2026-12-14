@@ -55,6 +55,12 @@ pub(crate) struct QueryCompletionProvider {
     /// `None` for editors that do not expand snippets.
     snippets: Option<SnippetOffers>,
     snippet_warnings: Rc<SnippetWarnings>,
+    /// The last catalog built and the fingerprint of the sources it was built
+    /// from; see `sql_completion_metadata`.
+    metadata_cache: RefCell<Option<(u64, Rc<SqlCompletionMetadata>)>>,
+    /// Catalog fingerprint and statement tables of the last table-details
+    /// prefetch check; see `prefetch_sql_table_details`.
+    last_prefetch: Rc<RefCell<Option<(u64, Vec<dbflux_core::QueryTableRef>)>>>,
 }
 
 impl QueryCompletionProvider {
@@ -80,6 +86,8 @@ impl QueryCompletionProvider {
             catalog_names,
             snippets: None,
             snippet_warnings: Rc::default(),
+            metadata_cache: RefCell::new(None),
+            last_prefetch: Rc::default(),
         }
     }
 
@@ -225,14 +233,21 @@ impl QueryCompletionProvider {
             })
     }
 
-    fn sql_completion_metadata(&self, cx: &App) -> SqlCompletionMetadata {
+    /// The SQL catalog for this document, rebuilt only when its sources change.
+    ///
+    /// Building it allocates every table, view and column name, so doing that
+    /// on each keystroke made typing lag on large schemas. The cache key is a
+    /// cheap structural fingerprint of the same sources (see
+    /// [`catalog_fingerprint`]), so tables the prefetch adds without an
+    /// `AppStateChanged` still show up on the next keystroke.
+    fn sql_completion_metadata(&self, cx: &App) -> Rc<SqlCompletionMetadata> {
         let Some(connection_id) = self.connection_id else {
-            return SqlCompletionMetadata::default();
+            return Rc::default();
         };
 
         let state = self.app_state.read(cx);
         let Some(connected) = state.connections().get(&connection_id) else {
-            return SqlCompletionMetadata::default();
+            return Rc::default();
         };
 
         let is_document_category =
@@ -256,19 +271,38 @@ impl QueryCompletionProvider {
             database_slot_snapshot(connected, effective_database.as_deref()),
             effective_database.as_deref(),
         );
-
-        let mut metadata = build_sql_completion_metadata(
-            snapshot,
+        let database_schemas = || {
             connected
                 .database_schemas
                 .iter()
                 .filter(|(database, _)| database_in_scope(database))
-                .map(|(_, schema)| schema),
+                .map(|(_, schema)| schema)
+        };
+        let table_details = || {
             connected
                 .table_details
                 .iter()
                 .filter(|((database, _, _), _)| database_in_scope(database))
-                .map(|(_, details)| details),
+                .map(|(_, details)| details)
+        };
+
+        let fingerprint = catalog_fingerprint(
+            Arc::as_ptr(&connected.connection) as *const () as usize,
+            effective_database.as_deref(),
+            snapshot,
+            database_schemas(),
+            table_details(),
+        );
+        if let Some((cached_fingerprint, metadata)) = self.metadata_cache.borrow().as_ref()
+            && *cached_fingerprint == fingerprint
+        {
+            return metadata.clone();
+        }
+
+        let mut metadata = build_sql_completion_metadata(
+            snapshot,
+            database_schemas(),
+            table_details(),
             is_document_category,
         );
 
@@ -287,6 +321,8 @@ impl QueryCompletionProvider {
             });
         }
 
+        let metadata = Rc::new(metadata);
+        *self.metadata_cache.borrow_mut() = Some((fingerprint, metadata.clone()));
         metadata
     }
 
@@ -458,6 +494,25 @@ impl QueryCompletionProvider {
             return;
         }
 
+        // Finding the tables to fetch walks every known table, so skip it
+        // while neither the statement's tables nor the catalog changed since
+        // the last keystroke. A failed fetch clears this, so it is retried.
+        let catalog_fingerprint = self
+            .metadata_cache
+            .borrow()
+            .as_ref()
+            .map(|(fingerprint, _)| *fingerprint);
+        {
+            let mut last_prefetch = self.last_prefetch.borrow_mut();
+            if last_prefetch.as_ref().is_some_and(|(fingerprint, tables)| {
+                Some(*fingerprint) == catalog_fingerprint && *tables == referenced
+            }) {
+                return;
+            }
+            *last_prefetch =
+                catalog_fingerprint.map(|fingerprint| (fingerprint, referenced.clone()));
+        }
+
         let keys = {
             let state = self.app_state.read(cx);
             let Some(connected) = state.connections().get(&connection_id) else {
@@ -517,6 +572,7 @@ impl QueryCompletionProvider {
 
             let app_state = self.app_state.clone();
             let prefetched_tables = self.prefetched_tables.clone();
+            let last_prefetch = self.last_prefetch.clone();
             let task = cx
                 .background_executor()
                 .spawn(async move { params.execute() });
@@ -545,6 +601,7 @@ impl QueryCompletionProvider {
                 Err(err) => {
                     // Release the key so a later keystroke can retry.
                     prefetched_tables.borrow_mut().remove(&key);
+                    last_prefetch.borrow_mut().take();
                     log::warn!(
                         "autocomplete: failed to prefetch table details for {}.{}: {}",
                         key.0,
@@ -822,6 +879,86 @@ fn should_use_sql_completion(
     ) || (is_sql_style_editor && category == Some(dbflux_core::DatabaseCategory::Document))
 }
 
+/// A cheap fingerprint of the catalog sources `build_sql_completion_metadata`
+/// reads: lengths and buffer addresses rather than names.
+///
+/// A refreshed listing or a newly fetched column list lands in a new
+/// allocation, so its address changes even when the counts do not. Hashing
+/// addresses can only produce a false miss (a rebuild), never reuse a catalog
+/// whose sources were replaced.
+fn catalog_fingerprint<'a>(
+    connection_address: usize,
+    effective_database: Option<&str>,
+    snapshot: Option<&dbflux_core::SchemaSnapshot>,
+    database_schemas: impl Iterator<Item = &'a dbflux_core::DbSchemaInfo>,
+    table_details: impl Iterator<Item = &'a dbflux_core::TableInfo>,
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+
+    fn hash_tables(tables: &[dbflux_core::TableInfo], hasher: &mut impl Hasher) {
+        (tables.as_ptr() as usize, tables.len()).hash(hasher);
+        for table in tables {
+            hash_table(table, hasher);
+        }
+    }
+
+    fn hash_table(table: &dbflux_core::TableInfo, hasher: &mut impl Hasher) {
+        table.name.as_ptr().hash(hasher);
+        table
+            .columns
+            .as_ref()
+            .map(|columns| (columns.as_ptr() as usize, columns.len()))
+            .hash(hasher);
+    }
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    connection_address.hash(&mut hasher);
+    effective_database.hash(&mut hasher);
+
+    if let Some(snapshot) = snapshot {
+        (snapshot as *const dbflux_core::SchemaSnapshot as usize).hash(&mut hasher);
+        if let Some(relational) = snapshot.as_relational() {
+            hash_tables(&relational.tables, &mut hasher);
+            (relational.views.as_ptr() as usize, relational.views.len()).hash(&mut hasher);
+            (
+                relational.schemas.as_ptr() as usize,
+                relational.schemas.len(),
+            )
+                .hash(&mut hasher);
+            for schema in &relational.schemas {
+                hash_tables(&schema.tables, &mut hasher);
+                (schema.views.as_ptr() as usize, schema.views.len()).hash(&mut hasher);
+            }
+        }
+        if let Some(document) = snapshot.as_document() {
+            (
+                document.collections.as_ptr() as usize,
+                document.collections.len(),
+            )
+                .hash(&mut hasher);
+            for collection in &document.collections {
+                collection
+                    .sample_fields
+                    .as_ref()
+                    .map(|fields| (fields.as_ptr() as usize, fields.len()))
+                    .hash(&mut hasher);
+            }
+        }
+    }
+
+    for schema in database_schemas {
+        schema.name.hash(&mut hasher);
+        hash_tables(&schema.tables, &mut hasher);
+        (schema.views.as_ptr() as usize, schema.views.len()).hash(&mut hasher);
+    }
+
+    for table in table_details {
+        hash_table(table, &mut hasher);
+    }
+
+    hasher.finish()
+}
+
 /// Builds the SQL completion metadata from a connection's cached schema sources.
 ///
 /// `is_document_category` gates whether document-snapshot collections are folded
@@ -908,6 +1045,16 @@ struct SqlItemSink<'a> {
 
 const FUZZY_MAX_MATCHES: usize = 50;
 
+/// Whether `candidate`, uppercased, starts with `prefix_upper`; the same test
+/// as `candidate.to_uppercase().starts_with(prefix_upper)` without allocating
+/// an uppercase copy of every candidate on every keystroke.
+fn starts_with_uppercase(candidate: &str, prefix_upper: &str) -> bool {
+    let mut candidate_chars = candidate.chars().flat_map(char::to_uppercase);
+    prefix_upper
+        .chars()
+        .all(|expected| candidate_chars.next() == Some(expected))
+}
+
 struct FuzzyCandidate {
     score: i64,
     label: String,
@@ -935,8 +1082,7 @@ impl SqlItemSink<'_> {
         rank: Option<u8>,
     ) {
         for candidate in candidates {
-            if self.prefix_upper.is_empty()
-                || candidate.to_uppercase().starts_with(&self.prefix_upper)
+            if self.prefix_upper.is_empty() || starts_with_uppercase(candidate, &self.prefix_upper)
             {
                 self.push_item(candidate, kind, rank);
             } else if let Some(score) = self
@@ -1597,8 +1743,11 @@ impl CompletionProvider for QueryCompletionProvider {
             } else {
                 std::borrow::Cow::Borrowed(source.as_str())
             };
+            // Items first: they refresh the catalog fingerprint the prefetch
+            // check compares against.
+            let items = self.completion_items_for_sql(&source, cursor, _cx);
             self.prefetch_sql_table_details(&source, cursor, _cx);
-            self.completion_items_for_sql(&source, cursor, _cx)
+            items
         } else {
             match self.query_language {
                 dbflux_core::QueryLanguage::MongoQuery => {
@@ -2629,9 +2778,9 @@ fn is_sql_table_context(sql_before_cursor: &str) -> bool {
 mod tests {
     use super::{
         CompletionItem, KnownTableListing, SqlCompletionMetadata, append_table_aliases,
-        build_sql_completion_metadata, known_relational_tables, mask_outside_statement_block,
-        should_use_sql_completion, sql_completion_items_with_context, tables_needing_details,
-        target_database_snapshot,
+        build_sql_completion_metadata, catalog_fingerprint, known_relational_tables,
+        mask_outside_statement_block, should_use_sql_completion, sql_completion_items_with_context,
+        starts_with_uppercase, tables_needing_details, target_database_snapshot,
     };
     use crate::completion_support::normalize_identifier;
     use dbflux_core::{
@@ -2939,6 +3088,48 @@ mod tests {
         let from_source = "SELECT * FROM ";
         let items = sql_completion_items(&metadata, from_source, from_source.len());
         assert!(labels(&items).contains(&"users".to_string()));
+    }
+
+    #[test]
+    fn the_prefix_test_matches_an_uppercased_copy() {
+        for (candidate, prefix) in [
+            ("users", "US"),
+            ("users", "USERS"),
+            ("users", "USERSX"),
+            ("users", "X"),
+            ("straße", "STRASS"),
+            ("straße", "STRAX"),
+            ("", "A"),
+        ] {
+            assert_eq!(
+                starts_with_uppercase(candidate, prefix),
+                candidate.to_uppercase().starts_with(prefix),
+                "{candidate} / {prefix}"
+            );
+        }
+    }
+
+    /// The catalog cache must miss when the prefetch lands a table's columns,
+    /// which it does without an `AppStateChanged`.
+    #[test]
+    fn the_catalog_fingerprint_changes_when_columns_arrive() {
+        let mut details = t1_table();
+        details.columns = None;
+        let fingerprint = |details: &TableInfo| {
+            catalog_fingerprint(
+                1,
+                Some("db"),
+                None,
+                std::iter::empty(),
+                std::iter::once(details),
+            )
+        };
+
+        let before = fingerprint(&details);
+        assert_eq!(before, fingerprint(&details));
+
+        details.columns = t1_table().columns;
+        assert_ne!(before, fingerprint(&details));
     }
 
     fn t1_table() -> TableInfo {
