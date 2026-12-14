@@ -423,7 +423,7 @@ impl gpui::Render for DataTable {
 
                 if state.edit_buffer_mut().undo() {
                     // Validate selection after undo - indices may have shifted
-                    let visual_count = state.edit_buffer().compute_visual_order().len();
+                    let visual_count = state.edit_buffer().visual_row_count();
                     if let Some(active) = state.selection().active
                         && active.row >= visual_count
                     {
@@ -450,7 +450,7 @@ impl gpui::Render for DataTable {
 
                 if state.edit_buffer_mut().redo() {
                     // Validate selection after redo - indices may have shifted
-                    let visual_count = state.edit_buffer().compute_visual_order().len();
+                    let visual_count = state.edit_buffer().visual_row_count();
                     if let Some(active) = state.selection().active
                         && active.row >= visual_count
                     {
@@ -1290,6 +1290,7 @@ impl DataTable {
                     reference_icon: AppIcon::Crosshair.into(),
                     true_icon: AppIcon::Check.into(),
                     false_icon: AppIcon::X.into(),
+                    visible_columns: state.visible_column_range(),
                     on_row_number_click: Some({
                         let state = state_entity.clone();
                         Arc::new(

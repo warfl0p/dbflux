@@ -768,6 +768,7 @@ mod overflow {
             reference_icon: gpui_component::IconName::ChevronRight.into(),
             true_icon: gpui_component::IconName::Check.into(),
             false_icon: gpui_component::IconName::Close.into(),
+            visible_columns: None,
         };
 
         render_rows(
