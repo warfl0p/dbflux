@@ -195,7 +195,6 @@ fn attack_callout(cx: &App) -> Div {
             div().absolute().top_0().left_0().size_full().child(
                 Chamfer::new(ChamferCut::INPUT)
                     .fill(accent.opacity(Feedback::BANNER_FILL_ALPHA))
-                    .left_edge(accent, Feedback::BANNER_STRIPE),
             ),
         )
         .child(
@@ -289,7 +288,6 @@ fn host_key_banner_shell(
                 .child(
                     Chamfer::new(ChamferCut::INPUT)
                         .fill(field)
-                        .left_edge(accent, Feedback::BANNER_STRIPE),
                 ),
         )
         .child(head)
