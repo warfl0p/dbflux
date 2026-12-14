@@ -22,6 +22,9 @@ const RANK_PRIMARY: u8 = 0;
 const RANK_SECONDARY: u8 = 1;
 const RANK_KEYWORD: u8 = 2;
 
+/// Catalog fingerprint and statement tables of a table-details prefetch check.
+type LastPrefetch = (u64, Vec<dbflux_core::QueryTableRef>);
+
 /// `(database, schema, table)` fetch key for a table-details prefetch.
 type PrefetchKey = (String, Option<String>, String);
 
@@ -60,7 +63,7 @@ pub(crate) struct QueryCompletionProvider {
     metadata_cache: RefCell<Option<(u64, Rc<SqlCompletionMetadata>)>>,
     /// Catalog fingerprint and statement tables of the last table-details
     /// prefetch check; see `prefetch_sql_table_details`.
-    last_prefetch: Rc<RefCell<Option<(u64, Vec<dbflux_core::QueryTableRef>)>>>,
+    last_prefetch: Rc<RefCell<Option<LastPrefetch>>>,
 }
 
 impl QueryCompletionProvider {
