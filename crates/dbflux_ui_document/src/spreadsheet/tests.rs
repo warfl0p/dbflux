@@ -658,7 +658,7 @@ fn the_spreadsheet_document_is_covered(cx: &mut TestAppContext) {
         .map(|id| id.to_string())
         .collect();
 
-    for prefix in ["cell-", "header-col-"] {
+    for prefix in ["row-0", "header-col-"] {
         assert!(
             checked.iter().any(|id| id.starts_with(prefix)),
             "{checked:?}"

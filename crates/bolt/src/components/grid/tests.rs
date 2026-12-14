@@ -769,6 +769,7 @@ mod overflow {
             true_icon: gpui_component::IconName::Check.into(),
             false_icon: gpui_component::IconName::Close.into(),
             visible_columns: None,
+            describe_cells: false,
         };
 
         render_rows(
@@ -1380,5 +1381,174 @@ mod overflow {
             bounds(window, "grid-overflow").bottom(),
             "a pane wider than the columns keeps the full height"
         );
+    }
+}
+
+/// A row resolves its clicks to the cell under the pointer, so the cells it
+/// paints answer clicks the way element cells did.
+mod row_clicks {
+    use std::sync::{Arc, Mutex};
+
+    use gpui::{
+        Context, IntoElement, Modifiers, MouseButton, ParentElement, Render, Styled,
+        TestAppContext, Window, div, point, px,
+    };
+    use gpui_component::ActiveTheme;
+
+    use super::super::{GridCellCoord, GridColors, GridHost, render_rows};
+    use crate::data::{
+        CellAlignment, CellTone, CellView, ColumnKind, ColumnView, RowVisualState, StaticRows,
+    };
+    use crate::tokens::GridMetrics;
+
+    const COLUMN_WIDTH: f32 = 80.0;
+    const COLUMN_COUNT: usize = 3;
+
+    #[derive(Default)]
+    struct Recorded {
+        clicks: Vec<(GridCellCoord, usize)>,
+        contexts: Vec<GridCellCoord>,
+    }
+
+    struct RowsHost {
+        recorded: Arc<Mutex<Recorded>>,
+        editing: Option<GridCellCoord>,
+    }
+
+    impl Render for RowsHost {
+        fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let colors = GridColors::of(cx.theme());
+            let mut source = StaticRows::new();
+            for column in 0..COLUMN_COUNT {
+                source.push_column(
+                    ColumnView::new(format!("column {column}"), ColumnKind::Text)
+                        .with_fixed_width(px(COLUMN_WIDTH)),
+                );
+            }
+            for row in 0..2 {
+                let cells = (0..COLUMN_COUNT)
+                    .map(|column| {
+                        CellView::new(
+                            format!("cell {row}:{column}"),
+                            CellTone::Normal,
+                            CellAlignment::Left,
+                        )
+                    })
+                    .collect();
+                source.push_row(cells, RowVisualState::Clean);
+            }
+
+            let widths = [COLUMN_WIDTH; COLUMN_COUNT];
+            let is_selected = |_: GridCellCoord| false;
+            let clicks = Arc::clone(&self.recorded);
+            let contexts = Arc::clone(&self.recorded);
+            let host = GridHost {
+                column_widths: &widths,
+                active: None,
+                editing: self.editing,
+                is_selected: &is_selected,
+                reference_row: false,
+                on_cell_click: Arc::new(move |coord, event, _, _| {
+                    clicks
+                        .lock()
+                        .expect("recorded lock")
+                        .clicks
+                        .push((coord, event.click_count()));
+                }),
+                on_cell_context: Arc::new(move |coord, _, _, _| {
+                    contexts.lock().expect("recorded lock").contexts.push(coord);
+                }),
+                on_row_number_click: None,
+                braces_icon: gpui_component::IconName::ChevronRight.into(),
+                chevron_icon: gpui_component::IconName::ChevronRight.into(),
+                reference_icon: gpui_component::IconName::ChevronRight.into(),
+                true_icon: gpui_component::IconName::Check.into(),
+                false_icon: gpui_component::IconName::Close.into(),
+                visible_columns: None,
+                describe_cells: false,
+            };
+            let total_width =
+                f32::from(GridMetrics::ROW_NUMBER_WIDTH) + COLUMN_WIDTH * COLUMN_COUNT as f32;
+
+            div().flex().flex_col().size_full().children(render_rows(
+                0..2,
+                &source,
+                &host,
+                None,
+                total_width,
+                gpui::Pixels::ZERO,
+                GridMetrics::FONT,
+                GridMetrics::ROW_HEIGHT,
+                GridMetrics::HEADER_ICON,
+                crate::colors(cx).muted,
+                &colors,
+            ))
+        }
+    }
+
+    /// The window point at the middle of cell `(row, column)`.
+    fn cell_center(row: usize, column: usize) -> gpui::Point<gpui::Pixels> {
+        let x = f32::from(GridMetrics::ROW_NUMBER_WIDTH) + COLUMN_WIDTH * (column as f32 + 0.5);
+        let y = f32::from(GridMetrics::ROW_HEIGHT) * (row as f32 + 0.5);
+        point(px(x), px(y))
+    }
+
+    fn open(
+        editing: Option<GridCellCoord>,
+        cx: &mut TestAppContext,
+    ) -> (Arc<Mutex<Recorded>>, &mut gpui::VisualTestContext) {
+        super::install_test_theme(cx);
+        let recorded = Arc::new(Mutex::new(Recorded::default()));
+        let host_recorded = Arc::clone(&recorded);
+        let (_, window) = cx.add_window_view(move |_, _| RowsHost {
+            recorded: host_recorded,
+            editing,
+        });
+        window.run_until_parked();
+        (recorded, window)
+    }
+
+    #[gpui::test]
+    fn a_click_on_a_painted_cell_reports_that_cell(cx: &mut TestAppContext) {
+        let (recorded, window) = open(None, cx);
+
+        window.simulate_click(cell_center(1, 2), Modifiers::default());
+        window.simulate_click(cell_center(0, 0), Modifiers::default());
+
+        assert_eq!(
+            recorded.lock().expect("recorded lock").clicks,
+            vec![(GridCellCoord::new(1, 2), 1), (GridCellCoord::new(0, 0), 1)]
+        );
+    }
+
+    #[gpui::test]
+    fn a_right_click_on_a_painted_cell_opens_that_cells_menu(cx: &mut TestAppContext) {
+        let (recorded, window) = open(None, cx);
+
+        window.simulate_mouse_down(cell_center(0, 1), MouseButton::Right, Modifiers::default());
+
+        assert_eq!(
+            recorded.lock().expect("recorded lock").contexts,
+            vec![GridCellCoord::new(0, 1)]
+        );
+    }
+
+    #[gpui::test]
+    fn a_click_past_the_last_column_reports_no_cell(cx: &mut TestAppContext) {
+        let (recorded, window) = open(None, cx);
+
+        let past = cell_center(0, COLUMN_COUNT) + point(px(COLUMN_WIDTH), px(0.0));
+        window.simulate_click(past, Modifiers::default());
+
+        assert!(recorded.lock().expect("recorded lock").clicks.is_empty());
+    }
+
+    #[gpui::test]
+    fn a_click_on_the_editing_cell_is_left_to_the_editor(cx: &mut TestAppContext) {
+        let (recorded, window) = open(Some(GridCellCoord::new(0, 1)), cx);
+
+        window.simulate_click(cell_center(0, 1), Modifiers::default());
+
+        assert!(recorded.lock().expect("recorded lock").clicks.is_empty());
     }
 }

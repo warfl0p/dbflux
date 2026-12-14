@@ -165,7 +165,7 @@ pub(crate) const DATA_GRID: SurfaceRegistry = SurfaceRegistry {
         ContextId::Inspector,
     ],
     entries: &[
-        ("cell-*", KeyboardPath::Command(Command::SelectNext)),
+        ("row-*", KeyboardPath::Command(Command::SelectNext)),
         (
             "row-number-header",
             KeyboardPath::Command(Command::SelectAll),
@@ -1155,7 +1155,7 @@ pub(crate) const DELIMITED: SurfaceRegistry = SurfaceRegistry {
         ContextId::CellEditorModal,
     ],
     entries: &[
-        ("cell-*", KeyboardPath::Command(Command::SelectNext)),
+        ("row-*", KeyboardPath::Command(Command::SelectNext)),
         (
             "segmented-delimited-view-*",
             KeyboardPath::Command(Command::CycleDocumentView),
@@ -1267,7 +1267,7 @@ pub(crate) const PARQUET: SurfaceRegistry = SurfaceRegistry {
         ContextId::Modal,
     ],
     entries: &[
-        ("cell-*", KeyboardPath::Command(Command::SelectNext)),
+        ("row-*", KeyboardPath::Command(Command::SelectNext)),
         (
             "row-number-header",
             KeyboardPath::Command(Command::SelectAll),
@@ -1345,7 +1345,7 @@ pub(crate) const SPREADSHEET: SurfaceRegistry = SurfaceRegistry {
         ContextId::Modal,
     ],
     entries: &[
-        ("cell-*", KeyboardPath::Command(Command::SelectNext)),
+        ("row-*", KeyboardPath::Command(Command::SelectNext)),
         (
             "segmented-spreadsheet-view-*",
             KeyboardPath::Command(Command::CycleDocumentView),

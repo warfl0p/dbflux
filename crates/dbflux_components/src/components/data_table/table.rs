@@ -1205,7 +1205,7 @@ impl DataTable {
         let mut list = uniform_list(
             "table-rows",
             row_count,
-            move |visible_range: Range<usize>, _window: &mut Window, cx: &mut App| {
+            move |visible_range: Range<usize>, window: &mut Window, cx: &mut App| {
                 // NULL is faint italic in the grid, darker than muted text so
                 // it falls back behind the data; not the syntax null color.
                 let null_color = cx.theme().muted_foreground.opacity(NULL_ALPHA);
@@ -1291,6 +1291,7 @@ impl DataTable {
                     true_icon: AppIcon::Check.into(),
                     false_icon: AppIcon::X.into(),
                     visible_columns: state.visible_column_range(),
+                    describe_cells: window.is_a11y_active() || window.is_observing_frames(),
                     on_row_number_click: Some({
                         let state = state_entity.clone();
                         Arc::new(
@@ -1907,12 +1908,15 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_plain_cell_draws_one_text_span(cx: &mut TestAppContext) {
+    fn a_plain_cell_is_painted_by_its_row_without_spans(cx: &mut TestAppContext) {
         use super::super::model::CellValue;
 
         let visual = single_cell_harness(cx, CellValue::text("value"));
 
-        assert!(visual.debug_bounds("table-cell-text").is_some());
+        assert!(
+            visual.debug_bounds("table-cell-text").is_none(),
+            "a plain cell's text is painted by the row, not laid out as an element"
+        );
         assert!(visual.debug_bounds("table-cell-secondary").is_none());
         assert!(visual.debug_bounds("table-cell-label").is_none());
     }

@@ -22,6 +22,7 @@
 
 mod overflow;
 mod resize;
+mod row_cells;
 #[cfg(test)]
 mod tests;
 
@@ -42,6 +43,8 @@ use crate::data::{
 use crate::icon::IconSource;
 use crate::primitives::{Chamfer, ChamferRing, Icon};
 use crate::tokens::{ChromeColors, CollectionMetrics, GridMetrics, RowColors};
+
+use row_cells::{ColumnSpans, PaintedCell, RowCells, RowOrigin};
 
 pub use overflow::GridOverflow;
 pub use resize::{
@@ -200,6 +203,12 @@ pub struct GridHost<'a> {
     /// columns before the range are covered by one spacer of their width,
     /// so a wide result builds only the cells the viewport can show.
     pub visible_columns: Option<Range<usize>>,
+    /// Whether every painted cell also gets an invisible element that names
+    /// it (`cell-<n>`, labelled with its text), for assistive technology and
+    /// UI automation. Painted cells have no element of their own, so without
+    /// these they cannot be found or targeted; they cost layout, so the host
+    /// asks for them only while someone reads the element tree.
+    pub describe_cells: bool,
 }
 
 /// The paint decisions one cell derives from the [`CellView`] contract plus
@@ -305,9 +314,12 @@ pub fn render_rows(
         .map_or(0..column_count, |range| {
             range.start.min(column_count)..range.end.min(column_count)
         });
-    let leading_width: f32 = (0..columns.start)
-        .map(|col_ix| column_width_or(host.column_widths, col_ix))
-        .sum();
+    // Every column's span from the row's left edge, once per render: the
+    // painted cells are placed by it and a row's clicks resolve against it.
+    let spans = ColumnSpans::new(
+        f32::from(GridMetrics::ROW_NUMBER_WIDTH),
+        (0..column_count).map(|col_ix| column_width_or(host.column_widths, col_ix)),
+    );
     // The column facts the cells read, once per render rather than per row.
     let group_children: Vec<bool> = columns
         .clone()
@@ -350,9 +362,10 @@ pub fn render_rows(
                 visual_ix + 1
             };
 
+            let mut painted_cells: Vec<PaintedCell> = Vec::with_capacity(columns.len());
             let cells: Vec<AnyElement> = columns
                 .clone()
-                .map(|col_ix| {
+                .filter_map(|col_ix| {
                     let view = source.cell(visual_ix, col_ix).unwrap_or_else(|| {
                         CellView::new(
                             SharedString::default(),
@@ -361,25 +374,30 @@ pub fn render_rows(
                         )
                     });
                     let width = column_width_or(host.column_widths, col_ix);
+                    let left = spans.left_of(col_ix).unwrap_or_default();
                     let coord = GridCellCoord::new(visual_ix, col_ix);
                     let is_selected = (host.is_selected)(coord);
                     let is_active = host.active == Some(coord);
                     let is_editing = host.editing == Some(coord);
 
                     if is_editing && let Some(editor_element) = editor.take() {
-                        return div()
-                            .id(("cell", visual_ix * 10000 + col_ix))
-                            .flex()
-                            .flex_shrink_0()
-                            .items_center()
-                            .h_full()
-                            .w(px(width))
-                            .overflow_hidden()
-                            .border_1()
-                            .border_color(colors.ring)
-                            .bg(colors.background)
-                            .child(editor_element)
-                            .into_any_element();
+                        return Some(
+                            div()
+                                .id(("cell", visual_ix * 10000 + col_ix))
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left(px(left))
+                                .flex()
+                                .items_center()
+                                .w(px(width))
+                                .overflow_hidden()
+                                .border_1()
+                                .border_color(colors.ring)
+                                .bg(colors.background)
+                                .child(editor_element)
+                                .into_any_element(),
+                        );
                     }
 
                     let paint = cell_paint(
@@ -422,149 +440,178 @@ pub fn render_rows(
                         });
                     let draws_text = !has_secondary && boolean_icon.is_none();
 
-                    div()
-                        .id(("cell", visual_ix * 10000 + col_ix))
-                        .relative()
-                        .flex()
-                        .flex_shrink_0()
-                        .items_center()
-                        .h_full()
-                        .w(px(width))
-                        .px(GridMetrics::CELL_PADDING_X)
-                        .overflow_hidden()
-                        // A vertical line between columns, in line with the
-                        // header's dividers, as DBeaver draws its grid.
-                        .border_r_1()
-                        .border_color(colors.border)
-                        .cursor_pointer()
-                        // Highlight individual dirty cells (like DBeaver).
-                        // Uses RowColors::dirty for the background and the
-                        // theme warning for the 2px left accent stroke.
-                        .when(paint.group_wash, |d| {
-                            d.bg(tint.opacity(CollectionMetrics::GROUP_CHILD_CELL_ALPHA))
-                        })
-                        .when(paint.dirty_mark, |d| {
-                            d.bg(colors.cell_dirty)
-                                .border_l_2()
-                                .border_color(colors.warning)
-                        })
-                        .when(is_selected || is_active, |d| d.bg(cell_wash))
-                        .when(paint.transition, |d| {
-                            d.bg(colors.warning.opacity(CollectionMetrics::EDITED_CELL_ALPHA))
-                                .child(
-                                    Chamfer::new(Pixels::ZERO)
-                                        .ring(ChamferRing::focus(colors.warning)),
+                    // A cell that is only a background, a divider and one
+                    // line of text is painted by the row; see `row_cells`.
+                    if draws_text && view.nested.is_none() && !paint.transition && !is_active {
+                        let background = if is_selected {
+                            Some(cell_wash)
+                        } else if paint.dirty_mark {
+                            Some(colors.cell_dirty)
+                        } else if paint.group_wash {
+                            Some(tint.opacity(CollectionMetrics::GROUP_CHILD_CELL_ALPHA))
+                        } else {
+                            None
+                        };
+                        let description = host.describe_cells.then(|| {
+                            div()
+                                .id(("cell", visual_ix * 10000 + col_ix))
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left(px(left))
+                                .w(px(width))
+                                .role(Role::Button)
+                                .aria_label(content_text.clone())
+                                .into_any_element()
+                        });
+                        painted_cells.push(PaintedCell {
+                            left: px(left),
+                            width: px(width),
+                            background,
+                            dirty_accent: paint.dirty_mark.then_some(colors.warning),
+                            text: content_text,
+                            text_color: paint.text_color,
+                            italic: paint.italic,
+                            line_through: paint.line_through,
+                            align_right: view.align == CellAlignment::Right,
+                        });
+                        return description;
+                    }
+
+                    Some(
+                        div()
+                            .id(("cell", visual_ix * 10000 + col_ix))
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left(px(left))
+                            .flex()
+                            .items_center()
+                            .w(px(width))
+                            .px(GridMetrics::CELL_PADDING_X)
+                            .overflow_hidden()
+                            // A vertical line between columns, in line with the
+                            // header's dividers, as DBeaver draws its grid.
+                            .border_r_1()
+                            .border_color(colors.border)
+                            // Highlight individual dirty cells (like DBeaver).
+                            // Uses RowColors::dirty for the background and the
+                            // theme warning for the 2px left accent stroke.
+                            .when(paint.group_wash, |d| {
+                                d.bg(tint.opacity(CollectionMetrics::GROUP_CHILD_CELL_ALPHA))
+                            })
+                            .when(paint.dirty_mark, |d| {
+                                d.bg(colors.cell_dirty)
+                                    .border_l_2()
+                                    .border_color(colors.warning)
+                            })
+                            .when(is_selected || is_active, |d| d.bg(cell_wash))
+                            .when(paint.transition, |d| {
+                                d.bg(colors.warning.opacity(CollectionMetrics::EDITED_CELL_ALPHA))
+                                    .child(
+                                        Chamfer::new(Pixels::ZERO)
+                                            .ring(ChamferRing::focus(colors.warning)),
+                                    )
+                            })
+                            // Focused cell: 1.5 px tint ring inside the cell. No
+                            // cut: cells hold data.
+                            .when(is_active, |d| {
+                                d.child(Chamfer::new(Pixels::ZERO).ring(ChamferRing::focus(tint)))
+                            })
+                            .when(paint.italic, |d| d.italic())
+                            .when(paint.line_through, |d| d.line_through())
+                            // Numbers read right-aligned, as in DBeaver; a cell
+                            // with a nested marker or a label pair keeps its
+                            // leading layout.
+                            .when(
+                                view.align == CellAlignment::Right
+                                    && view.nested.is_none()
+                                    && !has_secondary,
+                                |d| d.justify_end(),
+                            )
+                            .when_some(view.nested, |d, _| {
+                                d.gap(GridMetrics::HEADER_GAP).child(
+                                    div()
+                                        .debug_selector(|| "table-cell-braces".to_string())
+                                        .child(
+                                            Icon::new(host.braces_icon.clone())
+                                                .size(nested_icon)
+                                                .color(paint.text_color),
+                                        ),
                                 )
-                        })
-                        // Focused cell: 1.5 px tint ring inside the cell. No
-                        // cut: cells hold data.
-                        .when(is_active, |d| {
-                            d.child(Chamfer::new(Pixels::ZERO).ring(ChamferRing::focus(tint)))
-                        })
-                        .when(paint.italic, |d| d.italic())
-                        .when(paint.line_through, |d| d.line_through())
-                        // Numbers read right-aligned, as in DBeaver; a cell
-                        // with a nested marker or a label pair keeps its
-                        // leading layout.
-                        .when(
-                            view.align == CellAlignment::Right
-                                && view.nested.is_none()
-                                && !has_secondary,
-                            |d| d.justify_end(),
-                        )
-                        .on_click({
-                            let on_cell_click = Arc::clone(&host.on_cell_click);
-                            move |event: &ClickEvent, window, cx| {
-                                on_cell_click(coord, event, window, cx)
-                            }
-                        })
-                        .on_mouse_down(gpui::MouseButton::Right, {
-                            let on_cell_context = Arc::clone(&host.on_cell_context);
-                            move |event: &MouseDownEvent, window, cx| {
-                                on_cell_context(coord, event, window, cx)
-                            }
-                        })
-                        .when_some(view.nested, |d, _| {
-                            d.gap(GridMetrics::HEADER_GAP).child(
-                                div()
-                                    .debug_selector(|| "table-cell-braces".to_string())
-                                    .child(
-                                        Icon::new(host.braces_icon.clone())
-                                            .size(nested_icon)
-                                            .color(paint.text_color),
-                                    ),
-                            )
-                        })
-                        // A resolved foreign key draws its label in the
-                        // cell's text color with the raw id muted after it;
-                        // the pair replaces the cell's own display text.
-                        .when_some(secondary, |d, span| {
-                            d.child(
-                                div()
-                                    .debug_selector(|| "table-cell-label".to_string())
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(font_size)
-                                    .text_color(paint.text_color)
-                                    .child(content_text.clone()),
-                            )
-                            .child(
-                                div()
-                                    .debug_selector(|| "table-cell-secondary".to_string())
-                                    .flex_shrink_0()
-                                    .whitespace_nowrap()
-                                    .text_size(font_size)
-                                    .text_color(match span.tone {
-                                        CellTone::Missing => colors.input,
-                                        CellTone::Nested => colors.info,
-                                        CellTone::PendingDelete | CellTone::Muted => {
-                                            colors.muted_foreground
-                                        }
-                                        CellTone::Null => null_color,
-                                        CellTone::Success => colors.success,
-                                        CellTone::Warning => colors.warning,
-                                        CellTone::Danger => colors.danger,
-                                        CellTone::Expression => colors.tint,
-                                        CellTone::Number => colors.number,
-                                        CellTone::Normal
-                                        | CellTone::PendingInsert
-                                        | CellTone::Error => colors.foreground,
-                                    })
-                                    .child(span.text.to_string()),
-                            )
-                        })
-                        .when_some(boolean_icon, |d, (icon, color)| {
-                            d.justify_center().child(
-                                div()
-                                    .debug_selector(|| "table-cell-boolean".to_string())
-                                    .child(Icon::new(icon).size(nested_icon).color(color)),
-                            )
-                        })
-                        .when(draws_text, |d| {
-                            d.child(
-                                div()
-                                    .debug_selector(|| "table-cell-text".to_string())
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(font_size)
-                                    .text_color(paint.text_color)
-                                    .child(content_text),
-                            )
-                        })
-                        .when(view.nested == Some(NestedMarker { is_array: true }), |d| {
-                            d.child(
-                                div()
-                                    .debug_selector(|| "table-cell-chevron".to_string())
-                                    .child(
-                                        Icon::new(host.chevron_icon.clone())
-                                            .size(nested_icon)
-                                            .color(paint.text_color),
-                                    ),
-                            )
-                        })
-                        .into_any_element()
+                            })
+                            // A resolved foreign key draws its label in the
+                            // cell's text color with the raw id muted after it;
+                            // the pair replaces the cell's own display text.
+                            .when_some(secondary, |d, span| {
+                                d.child(
+                                    div()
+                                        .debug_selector(|| "table-cell-label".to_string())
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(font_size)
+                                        .text_color(paint.text_color)
+                                        .child(content_text.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .debug_selector(|| "table-cell-secondary".to_string())
+                                        .flex_shrink_0()
+                                        .whitespace_nowrap()
+                                        .text_size(font_size)
+                                        .text_color(match span.tone {
+                                            CellTone::Missing => colors.input,
+                                            CellTone::Nested => colors.info,
+                                            CellTone::PendingDelete | CellTone::Muted => {
+                                                colors.muted_foreground
+                                            }
+                                            CellTone::Null => null_color,
+                                            CellTone::Success => colors.success,
+                                            CellTone::Warning => colors.warning,
+                                            CellTone::Danger => colors.danger,
+                                            CellTone::Expression => colors.tint,
+                                            CellTone::Number => colors.number,
+                                            CellTone::Normal
+                                            | CellTone::PendingInsert
+                                            | CellTone::Error => colors.foreground,
+                                        })
+                                        .child(span.text.to_string()),
+                                )
+                            })
+                            .when_some(boolean_icon, |d, (icon, color)| {
+                                d.justify_center().child(
+                                    div()
+                                        .debug_selector(|| "table-cell-boolean".to_string())
+                                        .child(Icon::new(icon).size(nested_icon).color(color)),
+                                )
+                            })
+                            .when(draws_text, |d| {
+                                d.child(
+                                    div()
+                                        .debug_selector(|| "table-cell-text".to_string())
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(font_size)
+                                        .text_color(paint.text_color)
+                                        .child(content_text),
+                                )
+                            })
+                            .when(view.nested == Some(NestedMarker { is_array: true }), |d| {
+                                d.child(
+                                    div()
+                                        .debug_selector(|| "table-cell-chevron".to_string())
+                                        .child(
+                                            Icon::new(host.chevron_icon.clone())
+                                                .size(nested_icon)
+                                                .color(paint.text_color),
+                                        ),
+                                )
+                            })
+                            .into_any_element(),
+                    )
                 })
                 .collect();
+            let origin: RowOrigin = RowOrigin::default();
 
             // Row state background (dirty=yellow, error=red); the row holding
             // the focused cell gets the selected-row wash; clean rows
@@ -588,9 +635,47 @@ pub fn render_rows(
                 .when(row_bg.is_none() && is_reference_row, |d| {
                     d.border_color(tint.opacity(GridMetrics::REFERENCE_ROW_BORDER_ALPHA))
                 })
-                .child(div().flex_shrink_0().w(GridMetrics::ROW_NUMBER_WIDTH))
-                .when(leading_width > 0.0, |row| {
-                    row.child(div().flex_shrink_0().w(px(leading_width)))
+                .cursor_pointer()
+                // The cells carry no handlers of their own: the row resolves
+                // the column under the pointer, so a painted cell and an
+                // element cell answer the same way.
+                .on_click({
+                    let on_cell_click = Arc::clone(&host.on_cell_click);
+                    let spans = spans.clone();
+                    let origin = origin.clone();
+                    let editing = host.editing;
+                    move |event: &ClickEvent, window, cx| {
+                        let Some(col_ix) = cell_column_at(&spans, &origin, event.position()) else {
+                            return;
+                        };
+                        let coord = GridCellCoord::new(visual_ix, col_ix);
+                        // The editor owns its clicks.
+                        if editing != Some(coord) {
+                            on_cell_click(coord, event, window, cx);
+                        }
+                    }
+                })
+                .on_mouse_down(gpui::MouseButton::Right, {
+                    let on_cell_context = Arc::clone(&host.on_cell_context);
+                    let spans = spans.clone();
+                    let origin = origin.clone();
+                    move |event: &MouseDownEvent, window, cx| {
+                        if let Some(col_ix) = cell_column_at(&spans, &origin, event.position) {
+                            on_cell_context(
+                                GridCellCoord::new(visual_ix, col_ix),
+                                event,
+                                window,
+                                cx,
+                            );
+                        }
+                    }
+                })
+                .child(RowCells {
+                    cells: painted_cells,
+                    divider: colors.border,
+                    font_size,
+                    padding_x: GridMetrics::CELL_PADDING_X,
+                    origin,
                 })
                 .children(cells)
                 .child(
@@ -652,6 +737,16 @@ pub fn pinned_row_number_cell(h_offset: Pixels, background: Hsla) -> gpui::Div {
         .w(GridMetrics::ROW_NUMBER_WIDTH)
         .bg(background)
         .block_mouse_except_scroll()
+}
+
+/// The column under a pointer position, against the row laid out last frame.
+fn cell_column_at(
+    spans: &ColumnSpans,
+    origin: &RowOrigin,
+    position: gpui::Point<Pixels>,
+) -> Option<usize> {
+    let bounds = origin.get()?;
+    spans.column_at(f32::from(position.x - bounds.origin.x))
 }
 
 /// The width column `col_ix` draws at: the host's laid-out width, or the

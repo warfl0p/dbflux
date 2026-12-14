@@ -7743,6 +7743,15 @@ impl Window {
         self.platform_window.play_system_bell()
     }
 
+    /// Returns whether a frame observer (UI automation, a test capture) is
+    /// collecting the rendered element graph of the frame being drawn.
+    ///
+    /// An element that paints content it does not lay out as elements can
+    /// use this to add stand-in nodes only while someone reads them.
+    pub fn is_observing_frames(&self) -> bool {
+        self.next_frame.observed.is_enabled()
+    }
+
     /// Returns whether accessibility support is enabled for this window.
     ///
     /// This is false when the app was created with [`crate::Application::new_inaccessible`].

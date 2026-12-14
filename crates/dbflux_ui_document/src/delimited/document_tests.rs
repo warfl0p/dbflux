@@ -1060,7 +1060,7 @@ fn the_delimited_document_is_covered(cx: &mut TestAppContext) {
     let checked = covered_ids(&document, window);
 
     assert!(
-        checked.iter().any(|id| id.starts_with("cell-")),
+        checked.iter().any(|id| id == "row-0"),
         "{checked:?}"
     );
     assert!(
