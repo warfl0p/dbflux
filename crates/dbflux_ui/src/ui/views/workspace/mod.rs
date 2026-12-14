@@ -2855,9 +2855,25 @@ impl Workspace {
 
     /// Opens the palette as VS Code's Go to File: it lists the scripts (the
     /// workspace files when a workspace is open), and `>` or `@` still
-    /// switch to commands or tables.
+    /// switch to commands or tables. Inside a workspace it lists only the
+    /// `.sql` files, so the project's other files stay out of the way.
     pub fn open_go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let items = self.build_palette_items(cx);
+        let mut items = self.build_palette_items(cx);
+
+        let in_workspace = self
+            .app_state
+            .read(cx)
+            .scripts_directory()
+            .is_some_and(|dir| !dir.external_roots().is_empty());
+
+        if in_workspace {
+            items.retain(|item| match item {
+                PaletteItem::Script { path, .. } => path
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("sql")),
+                _ => true,
+            });
+        }
 
         self.command_palette.update(cx, |palette, cx| {
             palette.open_files(items, window, cx);
