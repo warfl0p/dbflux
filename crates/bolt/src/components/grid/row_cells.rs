@@ -17,6 +17,9 @@ use gpui::{
     Style, TextAlign, TextRun, TruncateFrom, Window, point, px, quad, relative, size,
 };
 
+/// The width of the quad that draws an unfilled cell's 1 px divider.
+const DIVIDER_QUAD_WIDTH: Pixels = px(2.);
+
 /// The paint of one plain cell, resolved while the row renders.
 pub(super) struct PaintedCell {
     /// Left edge, from the row's left edge.
@@ -155,8 +158,21 @@ impl Element for RowCells {
             } else {
                 px(0.)
             };
+            // A cell without a fill draws only its divider. A border-only quad
+            // is split into four strips around its interior, so the divider
+            // is drawn from a quad just wide enough to have no interior; its
+            // right edge and border snap as the full cell's would.
+            let quad_bounds = if cell.background.is_none() && cell.dirty_accent.is_none() {
+                let divider_span = DIVIDER_QUAD_WIDTH.min(cell.width);
+                Bounds::new(
+                    point(cell_bounds.right() - divider_span, cell_bounds.origin.y),
+                    size(divider_span, cell_bounds.size.height),
+                )
+            } else {
+                cell_bounds
+            };
             window.paint_quad(quad(
-                cell_bounds,
+                quad_bounds,
                 px(0.),
                 cell.background.unwrap_or(gpui::transparent_black()),
                 Edges {
