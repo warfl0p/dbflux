@@ -12,8 +12,7 @@ use std::rc::Rc;
 
 use gpui::{Context, HighlightStyle, SharedString, Window};
 use gpui_component::input::{
-    FoldRange, InputEdit, InputHighlighter, InputHighlighterFactory, Rope,
-    SharedHighlightStyleResolver,
+    FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, InputHighlighterFactory, Rope,
 };
 
 use crate::completion_support::normalize_identifier;
@@ -113,7 +112,7 @@ impl InputHighlighter for SchemaAwareHighlighter {
     fn styles(
         &self,
         range: &Range<usize>,
-        resolver: &SharedHighlightStyleResolver,
+        resolver: &dyn HighlightStyleResolver,
     ) -> Vec<(Range<usize>, HighlightStyle)> {
         let mut styles = self.inner.styles(range, resolver);
         if let (Some(table), Some(schema)) = (resolver.style("type"), resolver.style("namespace")) {

@@ -2871,8 +2871,8 @@ mod tests {
             px, size,
         };
         use gpui_component::input::{
-            FoldRange, InputEdit, InputHighlighter, InputHighlighterFactory, Rope,
-            SharedHighlightStyleResolver,
+            FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter,
+            InputHighlighterFactory, Rope,
         };
         use std::cell::Cell;
         use std::ops::Range;
@@ -2897,7 +2897,7 @@ mod tests {
             fn styles(
                 &self,
                 range: &Range<usize>,
-                _resolver: &SharedHighlightStyleResolver,
+                _resolver: &dyn HighlightStyleResolver,
             ) -> Vec<(Range<usize>, HighlightStyle)> {
                 vec![(range.clone(), HighlightStyle::default())]
             }

@@ -11,8 +11,8 @@ use std::{
 
 use gpui::{HighlightStyle, SharedString, Task};
 use gpui_base::input::{
-    EditorState, FoldRange, InputEdit as BaseInputEdit, InputHighlighter, InputHighlighterFactory,
-    RopeExt as _, SharedHighlightStyleResolver,
+    EditorState, FoldRange, HighlightStyleResolver, InputEdit as BaseInputEdit, InputHighlighter,
+    InputHighlighterFactory, RopeExt as _,
 };
 use ropey::{LineType, Rope};
 use tree_sitter::{InputEdit, ParseOptions, Point};
@@ -271,9 +271,9 @@ impl InputHighlighter for TreeSitterInputHighlighter {
     fn styles(
         &self,
         range: &Range<usize>,
-        resolver: &SharedHighlightStyleResolver,
+        resolver: &dyn HighlightStyleResolver,
     ) -> Vec<(Range<usize>, HighlightStyle)> {
-        self.inner.borrow().styles(range, resolver.as_ref())
+        self.inner.borrow().styles(range, resolver)
     }
     fn fold_ranges(&self, text: &Rope) -> Vec<FoldRange> {
         self.inner
@@ -668,10 +668,10 @@ mod tests {
         let final_rope = Rope::from_str(&source);
         let mut fresh = SyntaxHighlighter::new("rust");
         assert!(fresh.update(None, &final_rope, None));
-        let theme: SharedHighlightStyleResolver = HighlightTheme::default_dark();
+        let theme = HighlightTheme::default_dark();
         let head_end = source.find('\n').unwrap() + 1;
         assert_eq!(
-            adapter.styles(&(0..head_end), &theme),
+            adapter.styles(&(0..head_end), theme.as_ref()),
             fresh.styles(&(0..head_end), theme.as_ref()),
             "debounced background parse must highlight the edited macro identically to a fresh parse"
         );

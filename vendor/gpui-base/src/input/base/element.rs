@@ -4112,7 +4112,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 } else {
                     highlighter.styles(
                         &(byte_start..byte_end),
-                        &state.editor_style.highlight_styles,
+                        state.editor_style.highlight_styles.as_ref(),
                     )
                 };
 

@@ -11997,7 +11997,7 @@ mod tests {
     /// default `update_batch` replays through `update` one edit at a time.
     #[gpui::test]
     fn test_replace_text_in_ranges_drives_the_highlighter_once(cx: &mut TestAppContext) {
-        use crate::input::{FoldRange, InputEdit, InputHighlighter};
+        use crate::input::{FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter};
         use gpui::HighlightStyle;
         use std::cell::RefCell;
 
@@ -12033,7 +12033,7 @@ mod tests {
             fn styles(
                 &self,
                 range: &Range<usize>,
-                _: &crate::input::SharedHighlightStyleResolver,
+                _: &dyn HighlightStyleResolver,
             ) -> Vec<(Range<usize>, HighlightStyle)> {
                 vec![(range.clone(), HighlightStyle::default())]
             }
@@ -12080,7 +12080,7 @@ mod tests {
     #[gpui::test]
     fn test_replay_history_batches_highlighter_folds_and_decorations(cx: &mut TestAppContext) {
         use crate::input::{
-            FoldRange, InputEdit, InputHighlighter, RangeDecoration,
+            FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, RangeDecoration,
             TextDecoration,
         };
         use gpui::HighlightStyle;
@@ -12118,7 +12118,7 @@ mod tests {
             fn styles(
                 &self,
                 range: &Range<usize>,
-                _: &crate::input::SharedHighlightStyleResolver,
+                _: &dyn HighlightStyleResolver,
             ) -> Vec<(Range<usize>, HighlightStyle)> {
                 vec![(range.clone(), HighlightStyle::default())]
             }

@@ -1,7 +1,7 @@
 use super::*;
 use crate::input::{
     Diagnostic, DiagnosticColors, DiagnosticSeverity, DiagnosticTag, Editor, EditorMode,
-    EditorState, InputEdit, InputHighlighter, Position,
+    EditorState, HighlightStyleResolver, InputEdit, InputHighlighter, Position,
 };
 use gpui::{
     AppContext as _, Context, FontStyle, FontWeight, Render, StrikethroughStyle, TestAppContext,
@@ -37,7 +37,7 @@ impl InputHighlighter for DiagnosticHighlighter {
     fn styles(
         &self,
         range: &Range<usize>,
-        _: &crate::input::SharedHighlightStyleResolver,
+        _: &dyn HighlightStyleResolver,
     ) -> Vec<(Range<usize>, HighlightStyle)> {
         vec![(range.clone(), syntax_style())]
     }
