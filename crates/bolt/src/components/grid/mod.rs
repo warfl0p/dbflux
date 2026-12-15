@@ -23,6 +23,7 @@
 mod overflow;
 mod resize;
 mod row_cells;
+mod row_number;
 #[cfg(test)]
 mod tests;
 
@@ -45,6 +46,7 @@ use crate::primitives::{Chamfer, ChamferRing, Icon};
 use crate::tokens::{ChromeColors, CollectionMetrics, GridMetrics, RowColors};
 
 use row_cells::{ColumnSpans, PaintedCell, RowCells, RowOrigin};
+use row_number::RowNumber;
 
 pub use overflow::GridOverflow;
 pub use resize::{
@@ -689,7 +691,7 @@ pub fn render_rows(
                                 },
                             )
                         })
-                        .child(
+                        .child(if is_reference_row {
                             div()
                                 .flex()
                                 .items_center()
@@ -697,26 +699,28 @@ pub fn render_rows(
                                 .size_full()
                                 .pr(GridMetrics::CELL_PADDING_X)
                                 .text_size(font_size)
-                                .text_color(if is_reference_row {
-                                    tint
-                                } else if is_active_row {
+                                .text_color(tint)
+                                .when_some(row_wash, |d, bg| d.bg(bg))
+                                .child(
+                                    Icon::new(host.reference_icon.clone())
+                                        .size(nested_icon)
+                                        .color(tint),
+                                )
+                                .into_any_element()
+                        } else {
+                            RowNumber {
+                                text: row_number.to_string().into(),
+                                color: if is_active_row {
                                     colors.foreground
                                 } else {
                                     colors.input
-                                })
-                                .when_some(row_wash, |d, bg| d.bg(bg))
-                                .map(|gutter| {
-                                    if is_reference_row {
-                                        gutter.child(
-                                            Icon::new(host.reference_icon.clone())
-                                                .size(nested_icon)
-                                                .color(tint),
-                                        )
-                                    } else {
-                                        gutter.child(row_number.to_string())
-                                    }
-                                }),
-                        ),
+                                },
+                                background: row_wash,
+                                font_size,
+                                padding_right: GridMetrics::CELL_PADDING_X,
+                            }
+                            .into_any_element()
+                        }),
                 )
                 .into_any_element()
         })
