@@ -4000,7 +4000,7 @@ impl DataGridPanel {
                     MouseButton::Right,
                     cx.listener(move |this, _, window, cx| close(this, window, cx)),
                 )
-                .on_scroll_wheel(cx.listener(move |this, _, window, cx| close(this, window, cx))),
+                .on_scroll(cx.listener(move |this, _, window, cx| close(this, window, cx))),
         )
         .with_priority(1)
     }

@@ -106,6 +106,9 @@ pub(crate) const SIDEBAR_TREE: SurfaceRegistry = SurfaceRegistry {
     contexts: &[ContextId::Sidebar],
     entries: &[
         ("row-*", KeyboardPath::Command(Command::SelectNext)),
+        // The row wrapper the tree widget makes clickable: a click selects the
+        // entry and toggles a folder, which `j`/`k` and the expand command do.
+        ("entries.*", KeyboardPath::Command(Command::SelectNext)),
         ("chevron-*", KeyboardPath::Command(Command::ExpandCollapse)),
         ("menu-btn-*", KeyboardPath::Command(Command::OpenItemMenu)),
         // The inline Retry of a failed profile: the item menu lists Retry.

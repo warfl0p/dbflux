@@ -20,14 +20,6 @@ pub(super) struct RowNumber {
     pub padding_right: Pixels,
 }
 
-impl IntoElement for RowNumber {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for RowNumber {
     type RequestLayoutState = ();
     type PrepaintState = ();

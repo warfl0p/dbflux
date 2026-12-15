@@ -187,16 +187,14 @@ where
                             .when(scrollbar_thumb.is_some(), |list| {
                                 list.pr(PaletteMetrics::SCROLLBAR_GUTTER)
                             })
-                            .on_scroll_wheel(cx.listener(
-                                |this, event: &ScrollWheelEvent, _window, cx| {
-                                    let delta = event.delta.pixel_delta(px(1.0));
-                                    if delta.y < px(0.0) {
-                                        this.scroll_down(cx);
-                                    } else if delta.y > px(0.0) {
-                                        this.scroll_up(cx);
-                                    }
-                                },
-                            ))
+                            .on_scroll(cx.listener(|this, event: &ScrollEvent, _window, cx| {
+                                let delta = event.delta.pixel_delta(px(1.0));
+                                if delta.y < px(0.0) {
+                                    this.scroll_down(cx);
+                                } else if delta.y > px(0.0) {
+                                    this.scroll_up(cx);
+                                }
+                            }))
                             .children(list_rows)
                             .children(scrollbar_thumb)
                             .when(self.filtered.is_empty(), |list| {

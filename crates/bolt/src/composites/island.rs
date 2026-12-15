@@ -160,10 +160,8 @@ mod tests {
 
     #[test]
     fn the_hairline_follows_the_theme_mode() {
-        let mut theme = gpui_component::Theme {
-            mode: gpui_component::ThemeMode::Dark,
-            ..gpui_component::Theme::default()
-        };
+        let mut theme = gpui_component::Theme::default();
+        theme.mode = gpui_component::ThemeMode::Dark;
 
         let dark_edge = ChromeColors::island_edge(&theme);
 

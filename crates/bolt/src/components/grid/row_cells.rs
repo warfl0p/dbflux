@@ -10,7 +10,6 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gpui::{
     App, BorderStyle, Bounds, ContentMask, Edges, Element, ElementId, Font, FontStyle,
@@ -82,14 +81,6 @@ pub(super) struct RowCells {
     pub origin: RowOrigin,
 }
 
-impl IntoElement for RowCells {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for RowCells {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -157,7 +148,7 @@ impl Element for RowCells {
         // bounds tree. Within a layer quads draw before glyphs, which is the
         // order a cell needs; a strikethrough would also draw before its
         // glyphs, so struck-through cells are painted after the layer.
-        window.paint_layer(bounds, |window| {
+        window.paint_layer(|window| {
             for cell in self.cells.iter().filter(|cell| !cell.line_through) {
                 self.paint_cell(cell, bounds, &text, window, cx);
             }
@@ -172,7 +163,7 @@ impl Element for RowCells {
 struct CellText {
     line_height: Pixels,
     base_font: Font,
-    text_system: Arc<WindowTextSystem>,
+    text_system: Rc<WindowTextSystem>,
 }
 
 impl RowCells {
