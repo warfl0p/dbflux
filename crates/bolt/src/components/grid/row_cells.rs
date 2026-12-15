@@ -10,11 +10,13 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
-    App, BorderStyle, Bounds, ContentMask, Edges, Element, ElementId, FontStyle, GlobalElementId,
-    Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, StrikethroughStyle,
-    Style, TextAlign, TextRun, TruncateFrom, Window, point, px, quad, relative, size,
+    App, BorderStyle, Bounds, ContentMask, Edges, Element, ElementId, Font, FontStyle,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString,
+    StrikethroughStyle, Style, TextAlign, TextRun, TruncateFrom, Window, WindowTextSystem, point,
+    px, quad, relative, size,
 };
 
 /// The width of the quad that draws an unfilled cell's 1 px divider.
@@ -144,107 +146,136 @@ impl Element for RowCells {
     ) {
         let mut text_style = window.text_style();
         text_style.font_size = self.font_size.into();
-        let line_height = text_style.line_height_in_pixels(window.rem_size());
-        let base_font = text_style.font();
-        let text_system = window.text_system().clone();
+        let text = CellText {
+            line_height: text_style.line_height_in_pixels(window.rem_size()),
+            base_font: text_style.font(),
+            text_system: window.text_system().clone(),
+        };
 
-        for cell in &self.cells {
-            let cell_bounds = Bounds::new(
-                point(bounds.origin.x + cell.left, bounds.origin.y),
-                size(cell.width, bounds.size.height),
-            );
-            let border_left = if cell.dirty_accent.is_some() {
-                px(2.)
-            } else {
-                px(0.)
-            };
-            // A cell without a fill draws only its divider. A border-only quad
-            // is split into four strips around its interior, so the divider
-            // is drawn from a quad just wide enough to have no interior; its
-            // right edge and border snap as the full cell's would.
-            let quad_bounds = if cell.background.is_none() && cell.dirty_accent.is_none() {
-                let divider_span = DIVIDER_QUAD_WIDTH.min(cell.width);
-                Bounds::new(
-                    point(cell_bounds.right() - divider_span, cell_bounds.origin.y),
-                    size(divider_span, cell_bounds.size.height),
-                )
-            } else {
-                cell_bounds
-            };
-            window.paint_quad(quad(
-                quad_bounds,
-                px(0.),
-                cell.background.unwrap_or(gpui::transparent_black()),
-                Edges {
-                    top: px(0.),
-                    right: px(1.),
-                    bottom: px(0.),
-                    left: border_left,
-                },
-                cell.dirty_accent.unwrap_or(self.divider),
-                BorderStyle::Solid,
-            ));
-
-            if cell.text.is_empty() {
-                continue;
+        // The row's cells share one layer, so their quads and glyphs take the
+        // layer's draw order instead of each being placed in the scene's
+        // bounds tree. Within a layer quads draw before glyphs, which is the
+        // order a cell needs; a strikethrough would also draw before its
+        // glyphs, so struck-through cells are painted after the layer.
+        window.paint_layer(bounds, |window| {
+            for cell in self.cells.iter().filter(|cell| !cell.line_through) {
+                self.paint_cell(cell, bounds, &text, window, cx);
             }
-
-            let text_left = cell_bounds.origin.x + border_left + self.padding_x;
-            let available = cell.width - border_left - px(1.) - self.padding_x * 2.;
-            if available <= px(0.) {
-                continue;
-            }
-
-            let mut font = base_font.clone();
-            if cell.italic {
-                font.style = FontStyle::Italic;
-            }
-            let runs = [TextRun {
-                len: cell.text.len(),
-                font: font.clone(),
-                color: cell.text_color,
-                background_color: None,
-                underline: None,
-                strikethrough: cell.line_through.then_some(StrikethroughStyle {
-                    thickness: px(1.),
-                    color: None,
-                }),
-            }];
-
-            let mut line = text_system.shape_line(cell.text.clone(), self.font_size, &runs, None);
-            if line.width > available {
-                let mut wrapper = text_system.line_wrapper(font, self.font_size);
-                let (truncated, truncated_runs) = wrapper.truncate_line(
-                    cell.text.clone(),
-                    available,
-                    "…",
-                    &runs,
-                    TruncateFrom::End,
-                );
-                line = text_system.shape_line(truncated, self.font_size, &truncated_runs, None);
-            }
-
-            let text_x = if cell.align_right {
-                (text_left + available - line.width).max(text_left)
-            } else {
-                text_left
-            };
-            let text_y = cell_bounds.origin.y + (cell_bounds.size.height - line_height) / 2.;
-            let mask = ContentMask {
-                bounds: cell_bounds,
-            };
-            window.with_content_mask(Some(mask), |window| {
-                if let Err(error) = line.paint(
-                    point(text_x, text_y),
-                    line_height,
-                    TextAlign::Left,
-                    None,
-                    window,
-                    cx,
-                ) {
-                    log::warn!("grid cell text failed to paint: {error}");
-                }
-            });
+        });
+        for cell in self.cells.iter().filter(|cell| cell.line_through) {
+            self.paint_cell(cell, bounds, &text, window, cx);
         }
+    }
+}
+
+/// The text facts every cell of a row shares.
+struct CellText {
+    line_height: Pixels,
+    base_font: Font,
+    text_system: Arc<WindowTextSystem>,
+}
+
+impl RowCells {
+    fn paint_cell(
+        &self,
+        cell: &PaintedCell,
+        bounds: Bounds<Pixels>,
+        text: &CellText,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let line_height = text.line_height;
+        let text_system = &text.text_system;
+        let cell_bounds = Bounds::new(
+            point(bounds.origin.x + cell.left, bounds.origin.y),
+            size(cell.width, bounds.size.height),
+        );
+        let border_left = if cell.dirty_accent.is_some() {
+            px(2.)
+        } else {
+            px(0.)
+        };
+        // A cell without a fill draws only its divider. A border-only quad
+        // is split into four strips around its interior, so the divider
+        // is drawn from a quad just wide enough to have no interior; its
+        // right edge and border snap as the full cell's would.
+        let quad_bounds = if cell.background.is_none() && cell.dirty_accent.is_none() {
+            let divider_span = DIVIDER_QUAD_WIDTH.min(cell.width);
+            Bounds::new(
+                point(cell_bounds.right() - divider_span, cell_bounds.origin.y),
+                size(divider_span, cell_bounds.size.height),
+            )
+        } else {
+            cell_bounds
+        };
+        window.paint_quad(quad(
+            quad_bounds,
+            px(0.),
+            cell.background.unwrap_or(gpui::transparent_black()),
+            Edges {
+                top: px(0.),
+                right: px(1.),
+                bottom: px(0.),
+                left: border_left,
+            },
+            cell.dirty_accent.unwrap_or(self.divider),
+            BorderStyle::Solid,
+        ));
+
+        if cell.text.is_empty() {
+            return;
+        }
+
+        let text_left = cell_bounds.origin.x + border_left + self.padding_x;
+        let available = cell.width - border_left - px(1.) - self.padding_x * 2.;
+        if available <= px(0.) {
+            return;
+        }
+
+        let mut font = text.base_font.clone();
+        if cell.italic {
+            font.style = FontStyle::Italic;
+        }
+        let runs = [TextRun {
+            len: cell.text.len(),
+            font: font.clone(),
+            color: cell.text_color,
+            background_color: None,
+            underline: None,
+            strikethrough: cell.line_through.then_some(StrikethroughStyle {
+                thickness: px(1.),
+                color: None,
+            }),
+        }];
+
+        let mut line = text_system.shape_line(cell.text.clone(), self.font_size, &runs, None);
+        if line.width > available {
+            let mut wrapper = text_system.line_wrapper(font, self.font_size);
+            let (truncated, truncated_runs) =
+                wrapper.truncate_line(cell.text.clone(), available, "…", &runs, TruncateFrom::End);
+            line = text_system.shape_line(truncated, self.font_size, &truncated_runs, None);
+        }
+
+        let text_x = if cell.align_right {
+            (text_left + available - line.width).max(text_left)
+        } else {
+            text_left
+        };
+        let text_y = cell_bounds.origin.y + (cell_bounds.size.height - line_height) / 2.;
+        let mask = ContentMask {
+            bounds: cell_bounds,
+        };
+        window.with_content_mask(Some(mask), |window| {
+            if let Err(error) = line.paint(
+                point(text_x, text_y),
+                line_height,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            ) {
+                log::warn!("grid cell text failed to paint: {error}");
+            }
+        });
     }
 }
