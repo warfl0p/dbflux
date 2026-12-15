@@ -423,8 +423,9 @@ pub(super) struct StatementsContext {
 pub(super) struct CompletionProviderKey {
     pub(super) query_language: QueryLanguage,
     pub(super) connection_id: Option<Uuid>,
-    /// Address of the live connection, which changes on reconnect.
-    pub(super) connection_address: Option<usize>,
+    /// The connection manager's session generation for the profile, which
+    /// changes on every connect.
+    pub(super) session_generation: Option<u64>,
     pub(super) database: Option<String>,
     pub(super) schema: Option<String>,
 }

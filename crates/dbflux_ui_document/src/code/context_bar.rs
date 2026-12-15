@@ -276,19 +276,15 @@ impl CodeDocument {
         // `AppStateChanged` reaches here often. A new provider means a new
         // tree-sitter parser, empty prefetch sets and a cold catalog cache, so
         // keep the current one while its inputs match; its catalog cache
-        // notices schema changes by itself. The connection's address tells a
-        // reconnect apart from the same session.
-        let connection_address = connection_id.and_then(|id| {
-            self.app_state
-                .read(cx)
-                .connections()
-                .get(&id)
-                .map(|connected| Arc::as_ptr(&connected.connection) as *const () as usize)
-        });
+        // notices schema changes by itself. The session generation, assigned
+        // afresh on every connect, tells a reconnect apart from the same
+        // session.
+        let session_generation =
+            connection_id.and_then(|id| self.app_state.read(cx).profile_session_generation(id));
         let provider_key = CompletionProviderKey {
             query_language: query_language.clone(),
             connection_id,
-            connection_address,
+            session_generation,
             database: self.source.exec_ctx.database.clone(),
             schema: self.source.exec_ctx.schema.clone(),
         };
