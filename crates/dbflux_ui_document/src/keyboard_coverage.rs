@@ -90,6 +90,7 @@ pub(crate) const CODE_EDITOR_CHROME: SurfaceRegistry = SurfaceRegistry {
 /// switch, the zoom controls, Copy and the error buttons are entries of the
 /// pane actions menu (`m` in the context bar, Shift+F10 in the editor) while
 /// the tab is shown; the nodes and rows are selected with the arrow keys.
+#[cfg(test)]
 pub(crate) const QUERY_PLAN: SurfaceRegistry = SurfaceRegistry {
     name: "query plan",
     contexts: &[ContextId::Results, ContextId::Editor],
@@ -135,6 +136,7 @@ pub(crate) const QUERY_PLAN: SurfaceRegistry = SurfaceRegistry {
 /// The Insert snippet picker over the code editor. It answers the history
 /// modal's keys: Up and Down move through the rows and Enter inserts the
 /// highlighted one, as a click on a row does.
+#[cfg(test)]
 pub(crate) const SNIPPET_PICKER: SurfaceRegistry = SurfaceRegistry {
     name: "snippet picker",
     contexts: &[ContextId::HistoryModal],
@@ -147,6 +149,7 @@ pub(crate) const SNIPPET_PICKER: SurfaceRegistry = SurfaceRegistry {
 /// The Find table picker of the schema diagram. It answers the history
 /// modal's keys: Up and Down move through the rows and Enter selects the
 /// highlighted table, as a click on a row does.
+#[cfg(test)]
 pub(crate) const SCHEMA_TABLE_FINDER: SurfaceRegistry = SurfaceRegistry {
     name: "schema table finder",
     contexts: &[ContextId::HistoryModal],
@@ -1639,6 +1642,7 @@ pub(crate) const IMPORT_WIZARD: SurfaceRegistry = SurfaceRegistry {
 /// and Shift+D. The discard confirmation answers Enter and Escape. Dragging
 /// from a column is the pointer path of `f`, which picks the columns with the
 /// keyboard, so column rows carry no click of their own.
+#[cfg(test)]
 pub(crate) const SCHEMA_DESIGNER: SurfaceRegistry = SurfaceRegistry {
     name: "schema designer",
     contexts: &[ContextId::SchemaViz, ContextId::SchemaInspector],

@@ -8,6 +8,7 @@ use dbflux_ui_base::keyboard_coverage::{KeyboardPath, SurfaceRegistry};
 
 /// The shared confirmation a settings section opens (discard changes, delete):
 /// Escape cancels it and Enter confirms it through the Modal key context.
+#[cfg(test)]
 pub(crate) const SETTINGS_CONFIRM: SurfaceRegistry = SurfaceRegistry {
     name: "settings confirmation",
     contexts: &[ContextId::Modal],
