@@ -37,6 +37,7 @@
 
 use bolt::keyboard_coverage::CoverageVocabulary;
 use dbflux_app::keymap::{Command, ContextId};
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 
 /// DBFlux's keyboard vocabulary for the coverage registry.
@@ -170,16 +171,44 @@ impl ElementCommands {
 /// registries bind to a command, resolved to the command's current keys.
 pub fn install_element_shortcuts(registries: &[SurfaceRegistry], cx: &mut gpui::App) {
     let commands = ElementCommands::new(registries);
+    // Buttons ask for their tooltip's shortcut on every render, and resolving
+    // one walks the keymap's bindings, so each id's answer is kept until the
+    // keymap changes.
+    let resolved: RefCell<ResolvedShortcuts> = RefCell::default();
 
     cx.set_global(dbflux_components::actions::ElementShortcuts(Box::new(
         move |id| {
-            let (command, contexts) = commands.lookup(id)?;
+            let mut resolved = resolved.borrow_mut();
+            let revision = crate::keymap::keymap_revision();
+            if resolved.revision != revision || resolved.labels.len() >= RESOLVED_SHORTCUTS_LIMIT {
+                resolved.revision = revision;
+                resolved.labels.clear();
+            }
+            if let Some(label) = resolved.labels.get(id) {
+                return label.clone();
+            }
 
-            contexts
-                .iter()
-                .find_map(|context| crate::keymap::shortcut_label(*context, command))
+            let label = commands.lookup(id).and_then(|(command, contexts)| {
+                contexts
+                    .iter()
+                    .find_map(|context| crate::keymap::shortcut_label(*context, command))
+            });
+            resolved.labels.insert(id.to_string(), label.clone());
+            label
         },
     )));
+}
+
+/// How many element ids [`install_element_shortcuts`] keeps answers for
+/// before it starts over; ids built from row or tab keys would otherwise
+/// grow it for the whole session.
+const RESOLVED_SHORTCUTS_LIMIT: usize = 1024;
+
+/// The shortcut labels resolved against one keymap revision.
+#[derive(Default)]
+struct ResolvedShortcuts {
+    revision: u64,
+    labels: HashMap<String, Option<gpui::SharedString>>,
 }
 
 #[cfg(test)]
@@ -486,5 +515,53 @@ mod tests {
             MODAL_CHROME.entries,
             &[("modal-close", KeyboardPath::Command(Command::Cancel))]
         );
+    }
+
+    #[gpui::test]
+    fn an_element_shortcut_follows_a_keymap_change(cx: &mut TestAppContext) {
+        use dbflux_app::keymap::{BindingSlot, KeyChord, KeySequence, KeymapOverrides, Modifiers};
+
+        let _keymap = crate::keymap::keymap_state_test_guard();
+        const TREE: SurfaceRegistry = SurfaceRegistry {
+            name: "tree",
+            contexts: &[ContextId::DocumentTree],
+            entries: &[(
+                "cycle-view",
+                KeyboardPath::Command(Command::CycleDocumentView),
+            )],
+        };
+        cx.update(|cx| super::install_element_shortcuts(&[TREE], cx));
+        let shortcut = |cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                dbflux_components::actions::element_shortcut(
+                    cx,
+                    &gpui::ElementId::Name("cycle-view".into()),
+                )
+            })
+        };
+        let current =
+            || crate::keymap::shortcut_label(ContextId::DocumentTree, Command::CycleDocumentView);
+
+        let before = shortcut(cx);
+        assert!(before.is_some());
+        assert_eq!(before, current());
+        assert_eq!(shortcut(cx), before, "a second lookup answers the same");
+
+        let slot = BindingSlot::new(
+            ContextId::DocumentTree,
+            Command::CycleDocumentView,
+            KeyChord::new("t", Modifiers::none()),
+        )
+        .with_predicate("DocumentTree && !Input");
+        let mut overrides = KeymapOverrides::new();
+        overrides.set(
+            slot,
+            Some(KeySequence::from(KeyChord::new("t", Modifiers::alt()))),
+        );
+        cx.update(|cx| crate::keymap::apply_keymap_overrides(overrides, cx));
+
+        let after = shortcut(cx);
+        assert_ne!(after, before, "the rebinding shows in the label");
+        assert_eq!(after, current());
     }
 }
