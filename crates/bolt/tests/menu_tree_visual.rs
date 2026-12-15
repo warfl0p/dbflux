@@ -709,14 +709,14 @@ mod menu_tree_visual {
         // Taller than the surface: the panel is capped, slides to the top margin,
         // and its content scrolls inside it.
         drive(&host, window, |host, _| {
-            host.scenario = Scenario::Bottom { rows: 40 };
+            host.scenario = Scenario::Bottom { rows: 44 };
             host.rebuild();
             host.nav.reset(&host.nodes);
             assert!(host.nav.hover(0, JUMP_ROW, &host.nodes));
         });
 
         let first = "cascade-1-0";
-        let last = "cascade-1-39";
+        let last = "cascade-1-43";
         let first_before = bounds_of(window, first);
         let last_before = bounds_of(window, last);
         let viewport = window.update(|window, _| window.viewport_size());
