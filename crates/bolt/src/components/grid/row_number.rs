@@ -7,8 +7,8 @@
 //! position the flex layout gave the text element.
 
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, IntoElement,
-    LayoutId, Pixels, SharedString, Style, TextAlign, TextRun, Window, fill, point, relative, size,
+    App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels,
+    SharedString, Style, TextAlign, TextRun, Window, fill, point, relative, size,
 };
 
 pub(super) struct RowNumber {

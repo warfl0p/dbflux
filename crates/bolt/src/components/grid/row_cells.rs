@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use gpui::{
     App, BorderStyle, Bounds, ContentMask, Edges, Element, ElementId, Font, FontStyle,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString,
-    StrikethroughStyle, Style, TextAlign, TextRun, TruncateFrom, Window, WindowTextSystem, point,
-    px, quad, relative, size,
+    GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, SharedString, StrikethroughStyle,
+    Style, TextAlign, TextRun, TruncateFrom, Window, WindowTextSystem, point, px, quad, relative,
+    size,
 };
 
 /// The width of the quad that draws an unfilled cell's 1 px divider.
