@@ -278,6 +278,12 @@ byzantine cut-corner look.
 Build from `bolt` tokens and components (see `docs/DESIGN_SYSTEM.md`), and
 change only the colors and screens the task names.
 
+For work on this fork, this section and `DESIGN.md` override the look described
+in "Design Before Visual Changes": start artboards from
+`design/inset-card-overhaul-*`, and use the `design/redesign-*` boards for what
+a screen contains, not for its accent, cuts or islands. The artboard, approval
+and screenshot steps still apply.
+
 ### Context Types
 
 - `App` — root context for global state and entity access
@@ -601,7 +607,7 @@ Documents are open-tab entities managed through a closure-erasing shell. The pol
 1. Create `crates/dbflux_ui_document/src/<name>/mod.rs` with the entity
 2. Create `crates/dbflux_ui_document/src/<name>/pane.rs` with `into_pane(entity, cx) -> PaneHandle`
 3. Add a `DocumentKey` variant in `crates/dbflux_ui_document/src/dedup.rs` if dedup is needed
-4. Add `open_<name>` in `crates/dbflux_ui/src/ui/views/workspace/actions.rs`
+4. Add `open_<name>` in the matching module under `crates/dbflux_ui/src/ui/views/workspace/actions/`
 
 **Known constraint**: `KeyValueView` and `LogStreamView` are boundary structs in their `view.rs` files, NOT separate GPUI entities. `impl Render` remains on the host document because GPUI's single-`Context<T>` borrow model with `cx.listener()` closures over `Self` makes entity-level extraction infeasible without relocating all domain state. The boundary is file-level (render helpers + render code in sibling files), not entity-level.
 
@@ -615,8 +621,8 @@ DBFlux supports the Model Context Protocol (MCP) for AI client integration with 
 - `Write` — INSERT/UPDATE, mutations
 - `Destructive` — DELETE, DROP, TRUNCATE
 - `AdminSafe` — Safe DDL operations (CREATE TABLE, CREATE INDEX, ADD COLUMN with default/nullable)
-- `Admin` — Risky DDL operations (DROP COLUMN, RENAME COLUMN, ALTER COLUMN, DROP INDEX) and privileged admin flows
-- `AdminDestructive` — Irreversible DDL operations (DROP TABLE, DROP DATABASE, TRUNCATE TABLE)
+- `Admin` — Risky DDL operations (RENAME COLUMN, ALTER COLUMN, ADD CONSTRAINT, DROP INDEX) and privileged admin flows
+- `AdminDestructive` — Irreversible DDL operations (DROP COLUMN, DROP CONSTRAINT, DROP TABLE, DROP DATABASE, TRUNCATE TABLE)
 
 **Policy Engine** (`dbflux_policy`):
 - `PolicyEngine::evaluate()` takes actor, connection, tool, and classification
@@ -670,7 +676,7 @@ MCP authentication is process-identity only: presenting `--client-id` is the sol
 ### Dashboards & Saved Charts
 
 - Saved charts and dashboards are persisted in SQLite under the `viz_*` table prefix (`viz_dashboards`, `viz_dashboard_panels`, `viz_saved_charts`, `viz_saved_chart_series`, `viz_saved_chart_binding_y`, `viz_saved_chart_source_metric_*`). Repositories live in `crates/dbflux_storage/src/repositories/viz_*.rs`.
-- In-memory managers wrap the repositories: `DashboardManager` (`crates/dbflux_ui_base/src/dashboard_manager.rs`) for `Dashboard` / `DashboardPanel` / `DashboardPanelKind { Chart { saved_chart_id } | Divider { markdown } | Inspector { metric_id } }`, and `SavedChartManager` (`crates/dbflux_ui_base/src/saved_chart_manager.rs`) for `SavedChart` + `SavedChartRefreshPolicy`. Writes go to the repo first; caches update only on success.
+- In-memory managers wrap the repositories: `DashboardManager` (`crates/dbflux_ui_base/src/dashboard_manager/`) for `Dashboard` / `DashboardPanel` / `DashboardPanelKind { Chart { saved_chart_id } | Divider { markdown } | Inspector { metric_id } }`, and `SavedChartManager` (`crates/dbflux_ui_base/src/saved_chart_manager/`) for `SavedChart` + `SavedChartRefreshPolicy`. Writes go to the repo first; caches update only on success.
 - `DashboardDocument` (`crates/dbflux_ui_document/src/dashboard/`) hosts a 12-column grid of chart, divider, and inspector panels with a shared `TimeRangePanel`. Dedup keys: `DocumentKey::Dashboard { dashboard_id }` (persisted) or `DocumentKey::InstanceOverview { profile_id }` (auto-generated read-only Instance Overview).
 - Refresh timers (dashboard, standalone chart, inspector) check `AppState::connections()` before each tick and skip work when the underlying profile is disconnected; the timer itself stays alive so refresh resumes on reconnect without re-arming.
 - Driver seams (UI never branches on driver id):
@@ -737,21 +743,19 @@ MCP provides a preview-before-execute workflow for schema changes:
 5. Agent calls actual tool (`alter_table`, `create_table`, etc.) if safe
 
 **Current limitation**:
-- DDL preview is not exposed as a standalone MCP tool in this branch. The old `preview_ddl` surface was removed because it could not guarantee a non-mutating preview across drivers.
+- DDL preview is not exposed as a standalone MCP tool, because DBFlux cannot guarantee a non-mutating preview across drivers.
 
-**Classification Algorithm**: `classify_alter_table_operation()` in `dbflux_core/src/query/classify.rs` determines risk level:
+**Classification Algorithm**: `classify_schema_alter()` in `crates/dbflux_policy/src/schema_alter.rs` is the single source of truth for ALTER TABLE risk. `classify_alter_operations()` in `crates/dbflux_mcp_server/src/tools/ddl.rs` applies it and returns the highest level among the operations:
 - `ADD COLUMN` (nullable or with default) → `AdminSafe`
 - `ADD COLUMN` (non-nullable without default) → `Admin` (requires backfill)
-- `DROP COLUMN`, `RENAME COLUMN`, `ALTER COLUMN` → `Admin`
-- `ADD CONSTRAINT` (validation) → `AdminSafe`
-- `ADD CONSTRAINT` (FK with CASCADE DELETE) → `Admin`
-- `DROP CONSTRAINT`, `DROP INDEX` → `Admin`
+- `RENAME COLUMN`, `ALTER COLUMN`, `ADD CONSTRAINT`, `DROP INDEX` → `Admin`
+- `DROP COLUMN`, `DROP CONSTRAINT` → `AdminDestructive`
 - `DROP TABLE`, `TRUNCATE TABLE`, `DROP DATABASE` → `AdminDestructive`
 
 **ALTER TABLE Safety Rules**:
-- Safe operations: `ADD COLUMN` (nullable), `CREATE INDEX`, validation constraints
-- Risky operations: `DROP COLUMN` (data loss), `RENAME COLUMN` (app breakage), `ALTER COLUMN` (type change)
-- Destructive operations: `DROP TABLE`, `TRUNCATE TABLE`
+- Safe operations: `ADD COLUMN` (nullable or with default), `CREATE INDEX`
+- Risky operations: `RENAME COLUMN` (app breakage), `ALTER COLUMN` (type change), `ADD CONSTRAINT`
+- Destructive operations: `DROP COLUMN` (data loss), `DROP CONSTRAINT`, `DROP TABLE`, `TRUNCATE TABLE`
 
 **Driver-Specific Behavior**:
 - PostgreSQL: All DDL is transactional (except `CREATE INDEX CONCURRENTLY`)
@@ -767,7 +771,7 @@ MCP provides a preview-before-execute workflow for schema changes:
 - `floating_window_kind()` returns `WindowKind::Floating` on every platform. On Linux, gpui parents a floating window to the window holding keyboard focus when it opens (`xdg_toplevel.set_parent` on Wayland, `WM_TRANSIENT_FOR` on X11), so tiling compositors float it at its requested size. Do not use `WindowKind::Dialog` for secondary windows: it is modal and blocks input to the parent.
 - `apply_window_options()` sets min size so X11 WMs emit `WM_NORMAL_HINTS`
 
-A `pub use dbflux_ui_base::platform::*` shim remains at `crates/dbflux_ui/src/platform.rs` for internal compatibility.
+`crates/dbflux_ui/src/lib.rs` re-exports this module as `crate::platform`.
 
 ### Release Channels & Branding
 
@@ -853,7 +857,7 @@ answer with a status code rather than a 200 carrying a meta refresh: a 200 at a
 URL that moved reads, to a crawler or an agent, as a site still being
 rearranged.
 
-`web/scripts/check-links.mjs` runs in CI after the build and fails on an internal link that points
+`web/scripts/check-links.ts` runs in CI after the build and fails on an internal link that points
 at a page which is not built. Versions differ, so a link that resolves in nightly may not resolve
 in an older release.
 
