@@ -1,0 +1,13 @@
+{
+  "title": "Document header on the ground (light)",
+  "brief": "Fork-only: the document title, pickers, file state, editor actions and bell move from inside the document card to the window ground above it, removing the line under them.",
+  "artboards": [
+    {
+      "file": "01-document-header-on-ground.html",
+      "title": "Before and after: results below, results beside, no document",
+      "tradeoff": "Starts from inset-card-overhaul; the header takes the place of the card's top inset.",
+      "width": 1320,
+      "height": 3100
+    }
+  ]
+}
