@@ -91,9 +91,10 @@ keep it out of upstream pull requests.
 ## Principles
 
 1. **Ground and card.** The sidebar, activity rail and status bar sit on one
-   neutral ground. The open document is one rounded card in the editor color,
-   inset 6 px from the window's top and right edges. There are no gaps or
-   lines between panes.
+   neutral ground, and so does the header of the open document (title, context
+   pickers, editor actions, bell). The document itself is one rounded card in
+   the editor color below that header, inset 6 px from the window's right edge.
+   There are no gaps or lines between panes.
 2. **Calm, flat, neutral.** Panes are one flat gray. Regions are separated by a
    1 px line or a 1 px gap, never by shadow, gradient or a darker band. The only
    shadows are on floating things: menus, popovers, the command palette.
@@ -189,8 +190,8 @@ see AGENTS.md § Font Size Scaling.
   them through `Button`, `Input`, `surface`, `Kbd` and friends; never paint
   45 degree cuts.
 - **One card.** The document is `Island::card()`: the card color, an 8 px
-  radius and a 1 px white 5 % edge, `IslandMetrics::CARD_INSET` from the top
-  and right of the window. The desk is the panel color, so other panes show
+  radius and a 1 px white 5 % edge, directly under the 35 px document header
+  and `IslandMetrics::CARD_INSET` from the right of the window. The desk is the panel color, so other panes show
   no gap.
 - **Data is square.** Grid cells, rows, code and charts have no radius.
 
@@ -204,8 +205,8 @@ flowchart TB
             rail["Activity rail: a row of 28 px buttons on the sidebar fill"]
             tree["View title, filter field, tree"]
         end
-        subgraph document["Document card, inset 6 px"]
-            top["Top row, 35 px: active document title, context pickers, editor actions, notifications bell"]
+        top["Header on the ground, 35 px: active document title, context pickers, editor actions, notifications bell"]
+        subgraph document["Document card, inset 6 px from the right"]
             doc["The active document; results below or beside, no tab for a single result"]
         end
     end

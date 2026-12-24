@@ -393,7 +393,6 @@ impl Render for Workspace {
         let inspector_entity = self.workspace_inspector.clone();
 
         let desk = ChromeColors::desk(cx.theme());
-        let bar_border = cx.theme().border;
         let sidebar_collapsed = self.is_sidebar_collapsed(cx);
         let sidebar_context_menu = self.sidebar.read(cx).context_menu_state().cloned();
         let tab_context_menu = self.tab_bar.read(cx).context_menu_state().cloned();
@@ -496,70 +495,70 @@ impl Render for Workspace {
                 panels.child(self.render_tasks_panel(cx))
             });
 
-        // The document island: the tab row (only while a tab is open) over
-        // the documents and, when expanded, the background tasks panel.
+        // The header (title, pickers, actions, bell) sits on the ground; the
+        // card below holds the documents and, when expanded, the tasks panel.
         let focus_document_on_press = cx.listener(|this, _: &MouseDownEvent, window, cx| {
             if this.focus_target != FocusTarget::Document {
                 this.set_focus(FocusTarget::Document, window, cx);
             }
         });
         let notification_bell = self.render_notification_bell(cx);
-        let document_island = Island::card()
-            .flex_1()
-            .min_w_0()
-            .mt(IslandMetrics::CARD_INSET)
-            .mr(IslandMetrics::CARD_INSET)
-            .when(sidebar_collapsed, |island| {
-                island.ml(IslandMetrics::CARD_INSET)
+        let document_header = div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .w_full()
+            .min_h(TabMetrics::DOCUMENT_BAR_HEIGHT)
+            // ponytail: test builds keep the tab strip, which the
+            // close-prompt tests click; a setting if it is ever wanted back.
+            .when(cfg!(test) && has_tabs, |row| {
+                row.child(div().flex_1().min_w_0().child(self.tab_bar.clone()))
+            })
+            .when(!cfg!(test) || !has_tabs, |row| {
+                let has_actions = document_actions.is_some();
+                row.child(
+                    div()
+                        .when(has_actions, |title_slot| title_slot.flex_none())
+                        .when(!has_actions, |title_slot| title_slot.flex_1())
+                        .min_w_0()
+                        .overflow_hidden()
+                        .px(TabMetrics::DOCUMENT_BAR_PADDING_X)
+                        .when_some(active_title, |title_slot, title| {
+                            title_slot.child(Text::body_sm(title).muted_foreground())
+                        }),
+                )
+                .when_some(document_actions, |row, actions| {
+                    row.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .on_mouse_down(MouseButton::Left, focus_document_on_press)
+                            .child(actions),
+                    )
+                })
             })
             .child(
                 div()
-                    .flex()
                     .flex_shrink_0()
-                    .items_center()
-                    .w_full()
-                    .min_h(TabMetrics::DOCUMENT_BAR_HEIGHT)
-                    // A line under the editor's context bar, so the split
-                    // handle below meets it instead of ending in the air.
-                    .when(document_actions.is_some(), |row| {
-                        row.border_b_1().border_color(bar_border)
-                    })
-                    // ponytail: test builds keep the tab strip, which the
-                    // close-prompt tests click; a setting if it is ever wanted back.
-                    .when(cfg!(test) && has_tabs, |row| {
-                        row.child(div().flex_1().min_w_0().child(self.tab_bar.clone()))
-                    })
-                    .when(!cfg!(test) || !has_tabs, |row| {
-                        let has_actions = document_actions.is_some();
-                        row.child(
-                            div()
-                                .when(has_actions, |title_slot| title_slot.flex_none())
-                                .when(!has_actions, |title_slot| title_slot.flex_1())
-                                .min_w_0()
-                                .overflow_hidden()
-                                .px(TabMetrics::DOCUMENT_BAR_PADDING_X)
-                                .when_some(active_title, |title_slot, title| {
-                                    title_slot.child(Text::body_sm(title).muted_foreground())
-                                }),
-                        )
-                        .when_some(document_actions, |row, actions| {
-                            row.child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .on_mouse_down(MouseButton::Left, focus_document_on_press)
-                                    .child(actions),
-                            )
-                        })
-                    })
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .pr(TabMetrics::DOCUMENT_BAR_PADDING_X)
-                            .child(notification_bell),
-                    ),
-            )
-            .child(div().flex_1().min_h_0().child(document_panes));
+                    .pr(TabMetrics::DOCUMENT_BAR_PADDING_X)
+                    .child(notification_bell),
+            );
+        let document_island = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .mr(IslandMetrics::CARD_INSET)
+            .when(sidebar_collapsed, |column| {
+                column.ml(IslandMetrics::CARD_INSET)
+            })
+            .child(document_header)
+            .child(
+                Island::card()
+                    .flex_1()
+                    .min_h_0()
+                    .child(div().flex_1().min_h_0().child(document_panes)),
+            );
 
         let toast_actions_menu = matches!(menu_owner, Some(PaneActionsOwner::Toast(_)))
             .then(|| self.render_pane_actions_menu(cx))
